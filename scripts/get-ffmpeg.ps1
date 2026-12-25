@@ -7,6 +7,7 @@ $zip = Join-Path ([IO.Path]::GetTempPath()) "ffmpeg-$v.zip"; $dir = "$zip.d"
 Invoke-WebRequest "https://github.com/GyanD/codexffmpeg/releases/download/$v/ffmpeg-$v-essentials_build.zip" -OutFile $zip
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw 'ffmpeg download does not match its checksum' }
 Expand-Archive $zip $dir -Force
+New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
 Copy-Item (Get-ChildItem $dir -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName $out
 Remove-Item $zip, $dir -Recurse -Force
 "saved $out"
