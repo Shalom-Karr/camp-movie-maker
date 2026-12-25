@@ -51,10 +51,17 @@ try:
         until("[...document.querySelectorAll('.tile .pic')].every(e => e.style.backgroundImage)"); check('pictures on every tile', True)
         for w, h in ((1366, 768), (980, 640)):
             pg.set_viewport_size({'width': w, 'height': h}); time.sleep(0.3); shot(f'6-{w}'); check(f'fits {w}x{h}', pg.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight'))
+        time.sleep(0.6); now = names(); pg.click('.tile >> nth=0'); pg.click('#remove'); time.sleep(0.6); pg.click('#remove'); time.sleep(0.6); pg.click('#history'); pg.wait_for_selector('#historyBox[open]'); shot('6-history')
+        rows = pg.eval_on_selector_all('.version b', 'e => e.map(x => x.textContent)'); check(f'version history lists each change {rows[:3]}', rows[0].startswith('Removed ') and rows[1] == 'Removed Highlights' and 'Picked the folder in' in rows and pg.inner_text('#versions h2 >> nth=0') == 'Today')
+        pg.click('.version >> nth=2 >> button'); check('go back to an earlier time', names() == now); time.sleep(0.6); pg.click('#undo'); check('undo going back', len(names()) == len(now) - 2); pg.click('#redo'); check('redo it', names() == now)
         pg.evaluate('f => { S.folder = f }', str(T / 'out')); pg.click('#export'); pg.fill('#movieName', 'Window test'); shot('7-export'); pg.click('#go'); pg.wait_for_selector('#stop'); time.sleep(1); pg.click('#stop'); pg.wait_for_selector('#msg[open]'); check('stop', pg.inner_text('#msg h1') == 'Stopped'); pg.click('#msg .yes')
         pg.click('#export'); pg.click('#go'); pg.wait_for_selector('#watch', timeout=120000, state='visible'); shot('8-done'); f = pathlib.Path(pg.inner_text('#doneWhere')); pg.click('#done .close')
         want = pg.evaluate('total()'); got = pg.evaluate("async p => (await call('read_videos', { paths: [p] }))[0].dur", str(f)); check(f'movie made: {f.name} {got:.1f}s, expected {want:.1f}s', f.exists() and abs(got - want) < 0.5)
         check('music and no-music copies', sorted(x.name for x in (T / 'out').glob('*.*')) == ['Window test (music only).m4a', 'Window test (no music).mp4', 'Window test.mp4'])
+        work = T / 'out/working files'; (work / 'my own file.txt').write_text('keep'); movies = sorted((T / 'out').glob('*.*')); check('leftovers exist', len(list(work.iterdir())) > 10)
+        pg.click('#space'); pg.wait_for_selector('#spaceBox[open]'); off = pg.is_disabled('#spaceGo'); pg.fill('#spaceWord', 'clea'); off = off and pg.is_disabled('#spaceGo'); pg.keyboard.press('Enter'); check('nothing is cleared without the word', off and len(list(work.iterdir())) > 10)
+        pg.fill('#spaceWord', 'clear'); shot('9-space'); pg.click('#spaceGo'); pg.wait_for_selector('#msg[open]'); check('clear says ' + pg.inner_text('#msg div >> nth=0'), pg.inner_text('#msg h1') == 'Space cleared'); pg.click('#msg .yes')
+        check('only leftovers are gone', [x.name for x in work.iterdir()] == ['my own file.txt'] and sorted((T / 'out').glob('*.*')) == movies and all((V / x).exists() for x in ('Highlights.mp4', 'freeze pop.mp4')))
         time.sleep(0.6); n = names(); pg.reload(); until(f"document.querySelectorAll('.tile').length === {len(n)}"); check('list is still there after a restart', names() == n)
 finally:
     app.terminate(); app.wait(); time.sleep(1); shutil.rmtree(T, ignore_errors=True)

@@ -21,21 +21,22 @@ async function picture(e, path) {
 }
 
 // ---- changing the movie
+let label = '';
 const copy = () => JSON.stringify({ items: S.items, songs: S.songs });
-function change(f) { const old = copy(); f(); if (copy() !== old) { back.push(old); if (back.length > 100) back.shift(); ahead = []; } sel = Math.max(0, Math.min(sel, S.items.length - 1)); draw(); }
-function step(from, to) { if (!from.length) return; to.push(copy()); Object.assign(S, JSON.parse(from.pop())); sel = Math.max(0, Math.min(sel, S.items.length - 1)); draw(); }
-function insert(new_, where = S.items.length ? sel + 1 : 0) { if (!new_.length) return; change(() => { S.items.splice(where, 0, ...new_.map(i => ({ ...i }))); sel = where + new_.length - 1; }); }
-function move(from, to) { if (from === to || to < 0 || to >= S.items.length) return; change(() => { S.items.splice(to, 0, S.items.splice(from, 1)[0]); sel = to; }); }
+function change(what, f) { const old = copy(); f(); if (copy() !== old) { label = what; back.push(old); if (back.length > 100) back.shift(); ahead = []; } sel = Math.max(0, Math.min(sel, S.items.length - 1)); draw(); }
+function step(from, to) { if (!from.length) return; to.push(copy()); label = to === back ? 'Redo' : 'Undo'; Object.assign(S, JSON.parse(from.pop())); sel = Math.max(0, Math.min(sel, S.items.length - 1)); draw(); }
+function insert(new_, where = S.items.length ? sel + 1 : 0) { if (!new_.length) return; change(new_.length === 1 ? 'Added ' + title(new_[0]) : `Added ${new_.length} videos`, () => { S.items.splice(where, 0, ...new_.map(i => ({ ...i }))); sel = where + new_.length - 1; }); }
+function move(from, to) { if (from === to || to < 0 || to >= S.items.length) return; change('Moved', () => { S.items.splice(to, 0, S.items.splice(from, 1)[0]); sel = to; }); }
 function remember(items) { for (const i of items) if (i.kind === 'video' && !S.media.some(m => m.path === i.path)) S.media.push({ ...i }); }
 async function loadFolder(folder) {
   const r = await busy('Looking at the videos...', () => call('load_folder', { folder })); if (!r) return;
   const [items, notes] = r;
   if (!items.length) return say('No finished videos there', 'That folder has no finished day videos. Phone clips (names that start with PXL_) are skipped.');
-  change(() => { S.media = []; remember(items); S.items = items; sel = 0; });
+  change('Picked the folder ' + file(folder), () => { S.media = []; remember(items); S.items = items; sel = 0; });
   if (notes.length) await say('Please check', notes.join('\n\n'));
 }
 async function addVideos(paths) { const v = await busy('Looking at the videos...', () => call('read_videos', { paths })); if (!v) return; remember(v); insert(v); if (v.length < paths.length) await say('Some files were skipped', 'They could not be read as videos.'); }
-async function addSongs(paths) { const v = await busy('Listening to the songs...', () => call('read_songs', { paths })); if (!v) return; change(() => S.songs.push(...v)); if (v.length < paths.length) await say('Some files were skipped', 'They could not be read as songs.'); }
+async function addSongs(paths) { const v = await busy('Listening to the songs...', () => call('read_songs', { paths })); if (!v) return; change(v.length === 1 ? 'Added the song ' + file(v[0].path) : `Added ${v.length} songs`, () => S.songs.push(...v)); if (v.length < paths.length) await say('Some files were skipped', 'They could not be read as songs.'); }
 async function makeBlock(top, main) {
   top = top.trim().toUpperCase(); main = main.trim().toUpperCase(); if (!main) return;
   const old = await call('find_block', { top, main }); if (old) return old;
@@ -50,7 +51,7 @@ async function makeBlock(top, main) {
 function draw() {
   drawTrack(); drawLibrary(); drawSongs(); buttons();
   if (at !== sel || !same()) { stopPlay(); show(sel); }
-  clearTimeout(draw.t); draw.t = setTimeout(() => call('save_project', { project: S }).then(() => $('saved').textContent = 'Everything saves by itself', () => $('saved').textContent = 'Could not save the list'), 300);
+  clearTimeout(draw.t); draw.t = setTimeout(() => call('save_project', { project: S, label }).then(() => $('saved').textContent = 'Everything saves by itself', () => $('saved').textContent = 'Could not save the list'), 300);
 }
 function buttons() {
   const i = S.items[sel], n = S.items.length;
@@ -108,7 +109,7 @@ function drawSongs() {
   $('songList').replaceChildren(...S.songs.map((s, n) => {
     const r = el('div', 'song', `<span></span><small class="dim">${clock(s.dur)}</small><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [u, d, x] = r.querySelectorAll('button');
     r.querySelector('span').textContent = r.title = file(s.path); u.disabled = !n; d.disabled = n === S.songs.length - 1;
-    const to = k => () => change(() => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => change(() => S.songs.splice(n, 1)); return r;
+    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => change('Removed the song ' + file(s.path), () => S.songs.splice(n, 1)); return r;
   }));
   $('musicRow').replaceChildren(...(S.songs.length ? S.songs : [null]).map(s => { const b = el('button', '', icon('music') + '<span></span>'); b.querySelector('span').textContent = s ? file(s.path) : 'No music yet. Add songs'; b.onclick = () => tab('music'); return b; }));
 }
@@ -149,16 +150,16 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dat
 $('folder').onclick = async () => { const f = await dlg({ directory: true, title: 'Pick the folder with the finished day videos' }); if (f && (!S.items.length || await say('Start the list over?', 'This replaces the movie list with the videos in that folder, in camp order. You can undo it.', true))) loadFolder(f); };
 $('addVideos').onclick = async () => { const p = list(await dlg({ multiple: true, title: 'Pick videos', filters: [{ name: 'Videos', extensions: VIDEO }] })); if (p.length) addVideos(p); };
 $('addSongs').onclick = async () => { const p = list(await dlg({ multiple: true, title: 'Pick songs', filters: [{ name: 'Songs', extensions: SONG }] })); if (p.length) addSongs(p); };
-$('volume').oninput = () => { S.volume = $('volume').value / 100; tune(); }; $('volume').onchange = draw;
+$('volume').oninput = () => { S.volume = $('volume').value / 100; tune(); }; $('volume').onchange = () => { label = 'Music volume'; draw(); };
 $('undo').onclick = () => step(back, ahead); $('redo').onclick = () => step(ahead, back);
-$('left').onclick = () => move(sel, sel - 1); $('right').onclick = () => move(sel, sel + 1); $('remove').onclick = () => change(() => S.items.splice(sel, 1)); $('sound').onclick = () => change(() => S.items[sel].sound = !S.items[sel].sound); $('edit').onclick = editBlock;
+$('left').onclick = () => move(sel, sel - 1); $('right').onclick = () => move(sel, sel + 1); $('remove').onclick = () => change('Removed ' + title(S.items[sel]), () => S.items.splice(sel, 1)); $('sound').onclick = () => change('Sound', () => S.items[sel].sound = !S.items[sel].sound); $('edit').onclick = editBlock;
 let editing = -1;
 function view() { drawBlock($('blockView'), $('top').value.trim().toUpperCase(), $('big').value.trim().toUpperCase() || 'YOUR WORDS', 1); }
 function editBlock() { const i = S.items[sel]; if (i?.kind !== 'block') return; editing = sel; $('top').value = i.top; $('big').value = i.main; $('blockForm').querySelector('button').innerHTML = icon('pencil') + 'Save the change'; tab('blocks'); view(); $('big').focus(); }
 $('top').oninput = $('big').oninput = view;
 $('blockForm').onsubmit = async e => {
   e.preventDefault(); const n = editing, was = S.items[n], b = await makeBlock($('top').value, $('big').value); if (!b) return;
-  if (n >= 0 && was && S.items[n] === was) change(() => { S.items[n] = b; sel = n; }); else insert([b]);
+  if (n >= 0 && was && S.items[n] === was) change('Changed words to ' + title(b), () => { S.items[n] = b; sel = n; }); else insert([b]);
   editing = -1; $('top').value = $('big').value = ''; $('blockForm').querySelector('button').innerHTML = icon('plus') + 'Add to the movie'; view();
 };
 onkeydown = e => {
@@ -184,9 +185,36 @@ T.event.listen('progress', ({ payload: [text, pct] }) => { $('step').textContent
 $('stop').onclick = () => { $('stop').disabled = true; $('step').textContent = 'Stopping...'; call('stop_movie'); };
 $('watch').onclick = () => call('open_movie', { path: movie, folder: false }); $('show').onclick = () => call('open_movie', { path: movie, folder: true });
 
+// ---- version history and free space
+async function missing() {
+  const files = [...S.items, ...S.songs].map(i => i.path), ok = await call('exists', { paths: files }), gone = files.filter((_, n) => !ok[n]);
+  if (gone.length) await say('Some files are missing', 'They were moved or deleted since then:\n\n' + [...new Set(gone)].join('\n'));
+}
+const hour = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayName = t => { const d = new Date(t).toDateString(); return d === new Date().toDateString() ? 'Today' : d === new Date(Date.now() - 864e5).toDateString() ? 'Yesterday' : new Date(t).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); };
+$('history').onclick = async () => {
+  stopPlay(); const box = $('versions'), all = await call('versions'); let day = ''; box.replaceChildren();
+  if (!all.length) box.append(el('p', 'dim', 'No versions yet. One is saved each time you change the movie.'));
+  all.forEach((v, n) => {
+    if (dayName(v.id) !== day) { day = dayName(v.id); const h = el('h2', ''); h.textContent = day; box.append(h); }
+    const r = el('div', 'version', `<time>${hour(v.id)}</time><span><b></b><span class="dim">${v.videos} video${v.videos === 1 ? '' : 's'}, ${v.blocks} title block${v.blocks === 1 ? '' : 's'}, ${v.songs} song${v.songs === 1 ? '' : 's'}, ${clock(v.length)} long</span></span>`);
+    r.querySelector('b').textContent = r.querySelector('b').title = v.label || 'Changed'; const b = el('button', '', n ? icon('undo') + 'Go back to this' : 'This is now'); b.disabled = !n; r.append(b); box.append(r);
+    b.onclick = async () => { const p = await busy('Going back...', () => call('version', { id: v.id })); if (!p) return; $('historyBox').close(); change(`Went back to ${day === 'Today' ? '' : day + ', '}${hour(v.id)}`, () => { S.items = p.items; S.songs = p.songs; S.volume = p.volume; remember(p.items); sel = 0; }); missing(); };
+  });
+  $('historyBox').showModal(); box.scrollTop = 0;
+};
+const size = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.ceil(b / 1e3) + ' KB';
+$('space').onclick = async () => {
+  stopPlay(); const c = await call('cache_size', { folder: S.folder }); $('spaceWord').value = ''; $('spaceGo').disabled = true; $('spaceAsk').hidden = !c.bytes;
+  $('spaceUsed').textContent = c.bytes ? `${size(c.bytes)} can be cleared.` : 'There is nothing to clear.'; if (c.bytes) { const s = el('small', 'dim'); s.textContent = c.places.join('\n'); s.style.whiteSpace = 'pre-line'; $('spaceUsed').append(s); }
+  $('spaceBox').showModal();
+};
+$('spaceWord').oninput = () => $('spaceGo').disabled = $('spaceWord').value.trim().toUpperCase() !== 'CLEAR';
+$('spaceForm').onsubmit = async e => { e.preventDefault(); if ($('spaceGo').disabled) return; $('spaceBox').close(); const n = await busy('Clearing...', () => call('clear_cache', { folder: S.folder })); thumbs.clear(); draw(); if (n !== undefined) say('Space cleared', `${size(n)} is free again.`); };
+document.querySelectorAll('.shut').forEach(b => b.onclick = () => b.closest('dialog').close());
+
 (async () => {
   tab('videos'); view(); const old = await call('load_project'); if (old) Object.assign(S, old); if (!S.folder) S.folder = await call('default_folder'); draw();
   ready = await call('ready_blocks'); drawLibrary();
-  const files = [...S.items, ...S.songs].map(i => i.path), ok = await call('exists', { paths: files }), gone = files.filter((_, n) => !ok[n]);
-  if (gone.length) say('Some files are missing', 'They were moved or deleted since last time:\n\n' + [...new Set(gone)].join('\n'));
+  missing();
 })();

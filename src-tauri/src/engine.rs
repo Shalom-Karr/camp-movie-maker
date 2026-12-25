@@ -1,4 +1,5 @@
 //! Everything that touches video: reading files, sorting them into camp order, and building the movie with ffmpeg.
+use crate::store::{is_ours, WORK};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -259,13 +260,12 @@ impl Engine {
             result = last;
         }
         let keep: Vec<&PathBuf> = segs.iter().flat_map(|x| [&x.0, &x.1]).collect(); // pieces of removed items would only fill the drive
-        for e in fs::read_dir(&work).map_err(err)?.flatten() { if !keep.contains(&&e.path()) { let _ = fs::remove_file(e.path()); } }
+        for e in fs::read_dir(&work).map_err(err)?.flatten() { if is_ours(&e.path()) && !keep.contains(&&e.path()) { let _ = fs::remove_file(e.path()); } }
         say("Done", 100.0);
         Ok(result.into())
     }
 }
 
-const WORK: &str = "working files";
 const LOOK: [&str; 13] = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-r", "25", "-video_track_timescale", "12800"];
 fn args(a: &[&str]) -> Vec<String> { a.iter().map(|x| x.to_string()).collect() }
 fn s(p: &Path) -> String { p.to_string_lossy().into_owned() }

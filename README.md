@@ -11,6 +11,10 @@ A small Windows program that joins finished day videos into one long movie: put 
 3. **Title blocks** has ready-made blocks and lets you type your own. **Music** holds the songs.
 4. **Make the movie.** It saves `Name.mp4`, `Name (no music).mp4` and `Name (music only).m4a`. Changing only the music or the order later is quick, because finished parts are kept in `working files`.
 
+**Version history** lists every change with its time. **Go back to this** brings the list back to that moment, and Undo reverses it. The newest 400 versions are kept.
+
+**Free up space** shows how much the leftover parts take and deletes them after you type CLEAR. It never touches videos, songs, finished movies or the version history.
+
 Days that keep their own sound: Freezepop, Watercolor, Championship, Birthday, Milkshake, Snapshot, and the favorites. All others start silent; **Turn sound on** changes that.
 
 ## Building
@@ -25,6 +29,7 @@ python ../scripts/test-window.py         # clicks through the real window (needs
 ```
 
 - `src-tauri/src/engine.rs`: camp order, title blocks, ffmpeg steps. The camp's days are the `DAYS` table at the top.
+- `src-tauri/src/store.rs`: the saved list, version history and clearing leftovers.
 - `src-tauri/src/lib.rs`: the commands the window calls.
 - `ui/`: the window. `ui/block.js` draws title blocks.
 

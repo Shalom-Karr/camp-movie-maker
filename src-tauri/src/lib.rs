@@ -1,11 +1,14 @@
 pub mod engine;
+pub mod store;
 use base64::Engine as _;
 use engine::{Engine, Item, Project, Song};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
+use store::{Cache, Store, Version};
 use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-struct App { engine: Arc<Engine>, stop: Arc<AtomicBool>, busy: Arc<AtomicBool> }
+struct App { store: Store, engine: Arc<Engine>, stop: Arc<AtomicBool>, busy: Arc<AtomicBool> }
 
 async fn work<T: Send + 'static>(app: &State<'_, App>, f: impl FnOnce(&Engine) -> Result<T, String> + Send + 'static) -> Result<T, String> {
     let e = app.engine.clone();
@@ -51,6 +54,7 @@ async fn make_movie(handle: AppHandle, app: State<'_, App>, project: Project) ->
     if app.busy.swap(true, Ordering::SeqCst) { return Err("A movie is already being made.".into()); }
     let (stop, busy) = (app.stop.clone(), app.busy.clone());
     stop.store(false, Ordering::SeqCst);
+    app.store.made_in(Path::new(&project.folder));
     let r = work(&app, move |e| {
         let mut last = std::time::Instant::now();
         let mut old = String::new();
@@ -67,14 +71,31 @@ async fn make_movie(handle: AppHandle, app: State<'_, App>, project: Project) ->
 #[tauri::command]
 fn stop_movie(app: State<'_, App>) { app.stop.store(true, Ordering::SeqCst); }
 
-/// The last project, saved after every change.
+/// The last list, saved after every change.
 #[tauri::command]
-fn load_project(app: State<'_, App>) -> Option<serde_json::Value> { serde_json::from_slice(&std::fs::read(app.engine.data.join("project.json")).ok()?).ok() }
+fn load_project(app: State<'_, App>) -> Option<Value> { app.store.load() }
 
 #[tauri::command]
-fn save_project(app: State<'_, App>, project: serde_json::Value) -> Result<(), String> {
-    let p = app.engine.data.join("project.json");
-    std::fs::write(p.with_extension("new"), project.to_string()).and_then(|_| std::fs::rename(p.with_extension("new"), &p)).map_err(|e| e.to_string())
+fn save_project(app: State<'_, App>, project: Value, label: String) -> Result<(), String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?.as_millis() as u64;
+    app.store.save(&project, &label, now)
+}
+
+#[tauri::command(async)]
+fn versions(app: State<'_, App>) -> Vec<Version> { app.store.versions() }
+
+#[tauri::command]
+fn version(app: State<'_, App>, id: u64) -> Result<Value, String> { app.store.version(id) }
+
+#[tauri::command(async)]
+fn cache_size(app: State<'_, App>, folder: PathBuf) -> Cache { app.store.cache(&folder) }
+
+#[tauri::command(async)]
+fn clear_cache(app: State<'_, App>, folder: PathBuf) -> Result<u64, String> {
+    if app.busy.swap(true, Ordering::SeqCst) { return Err("A movie is being made right now. Wait until it is done.".into()); }
+    let r = app.store.clear(&folder);
+    app.busy.store(false, Ordering::SeqCst);
+    r
 }
 
 #[tauri::command]
@@ -104,11 +125,11 @@ pub fn run() {
             let data = std::env::var_os("CAMP_MOVIE_DATA").map_or_else(|| app.path().app_local_data_dir(), |d| Ok(d.into()))?; // the window test keeps its list apart from yours
             std::fs::create_dir_all(&data)?;
             let plain = |p: PathBuf| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\").to_string()); // ffmpeg lists and web links do not like \\?\ paths
-            app.manage(App { engine: Arc::new(Engine { ffmpeg: plain(res.join("ffmpeg.exe")), ready: plain(res.join("blocks")), data: plain(data) }), stop: Default::default(), busy: Default::default() });
+            app.manage(App { store: Store { data: plain(data.clone()) }, engine: Arc::new(Engine { ffmpeg: plain(res.join("ffmpeg.exe")), ready: plain(res.join("blocks")), data: plain(data) }), stop: Default::default(), busy: Default::default() });
             Ok(())
         })
         .on_window_event(|w, e| if let tauri::WindowEvent::Destroyed = e { w.state::<App>().stop.store(true, Ordering::SeqCst); })
-        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, ready_blocks, find_block, new_block, thumb, make_movie, stop_movie, load_project, save_project, exists, default_folder, open_movie])
+        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, ready_blocks, find_block, new_block, thumb, make_movie, stop_movie, load_project, save_project, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
         .run(tauri::generate_context!())
         .expect("the window could not open");
 }
