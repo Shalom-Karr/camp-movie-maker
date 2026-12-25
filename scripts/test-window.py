@@ -1,0 +1,48 @@
+"""Drives the real app window: load a folder, move, drag, undo, sound, own title block, music, play, make the movie. Run after a build.
+python scripts/test-window.py [path to exe] [--shots FOLDER]"""
+import json, os, pathlib, shutil, subprocess, sys, tempfile, time
+from playwright.sync_api import sync_playwright
+R = pathlib.Path(__file__).resolve().parent.parent / 'src-tauri'; a = sys.argv[1:]
+shots = pathlib.Path(a.pop(a.index('--shots') + 1)) if '--shots' in a else None; a = [x for x in a if x != '--shots']
+exe = pathlib.Path(a[0]) if a else R / 'target/release/camp-movie-maker.exe'; ff = R / 'resources/ffmpeg.exe'
+T = pathlib.Path(tempfile.mkdtemp(prefix='cmm-window-')); V = T / 'in'; (V / '7.6.2026').mkdir(parents=True)
+def make(f, hz, secs=3): subprocess.run([ff, '-y', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc2=s=1280x720:r=30:d={secs}', '-f', 'lavfi', '-i', f'sine=f={hz}:d={secs}', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', V / f], check=True)
+for f, hz in (('7.6.2026/final.mp4', 300), ('freeze pop.mp4', 500), ("Highlights.mp4", 400), ('Favorite part.mp4', 600), ('7.6.2026/PXL_1.mp4', 100)): make(f, hz)
+subprocess.run([ff, '-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=f=200:d=9', T / 'song.wav'], check=True)
+data = T / 'local'; env = {**os.environ, 'LOCALAPPDATA': str(data), 'WEBVIEW2_USER_DATA_FOLDER': str(T / 'web'), 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': '--remote-debugging-port=9377 --autoplay-policy=no-user-gesture-required'}
+real = pathlib.Path(os.environ['LOCALAPPDATA']) / 'org.shalomkarr.campmoviemaker/project.json'; keep = real.read_bytes() if real.exists() else None; real.unlink(missing_ok=True)   # Windows hands the app the real folder, so put back whatever was there
+app = subprocess.Popen([exe], env=env); problems = []
+def check(what, ok): print('ok  ' if ok else 'FAIL', what, flush=True); ok or problems.append(what)
+try:
+    with sync_playwright() as p:
+        for _ in range(60):
+            try: b = p.chromium.connect_over_cdp('http://127.0.0.1:9377'); break
+            except Exception: time.sleep(0.5)
+        pg = b.contexts[0].pages[0]; pg.set_default_timeout(20000); pg.on('pageerror', lambda e: problems.append(f'page error {e}')); pg.on('console', lambda m: m.type == 'error' and problems.append('console: ' + m.text))
+        names = lambda: pg.eval_on_selector_all('.tile .name', 'e => e.map(x => x.textContent)')
+        shot = lambda n: shots and (shots.mkdir(exist_ok=True), pg.screenshot(path=shots / f'{n}.png'))
+        pg.wait_for_function("document.querySelectorAll('#blockGrid .card').length === 28"); shot('1-empty')
+        check('starts empty', not names() and pg.locator('#export').is_disabled())
+        pg.evaluate('f => { loadFolder(f) }', str(V)); pg.wait_for_selector('#msg[open]', timeout=60000); shot('2-notes'); pg.click('#msg .yes')
+        start = ['Highlights', 'WEEK 1', 'MONDAY DRAWSTRING', 'final', 'WEEK 2', 'FRIDAY FREEZEPOP', 'freeze pop', 'Favorite part', 'CAMP BOUNCE 2026 WE MISS YOU!']
+        check('camp order', names() == start)
+        pg.click('.tile >> nth=3'); check('silent by default', 'Turn sound on' in pg.inner_text('#sound')); pg.click('#sound'); check('sound on', 'Turn sound off' in pg.inner_text('#sound')); pg.click('#undo')
+        pg.click('.tile >> nth=3'); pg.click('#left'); check('move earlier', names()[2] == 'final'); pg.click('#undo'); check('undo', names() == start); pg.click('#redo'); check('redo', names()[2] == 'final'); pg.click('#undo')
+        pg.drag_and_drop('.tile >> nth=0', '.tile >> nth=2', target_position={'x': 8, 'y': 60}); check('drag to a new place', names()[:3] == ['WEEK 1', 'Highlights', 'MONDAY DRAWSTRING']); pg.click('#undo')
+        pg.click('.tile >> nth=1'); pg.keyboard.press('Delete'); check('delete key', len(names()) == 8); pg.click('#undo')
+        pg.click('.tile >> nth=0'); pg.click('[data-tab=blocks]'); pg.fill('#top', "Mom's"); pg.fill('#big', 'Test: block?'); shot('3-block'); pg.click('#blockForm button'); pg.wait_for_function("document.querySelectorAll('.tile').length === 10", timeout=60000)
+        check('own title block', names()[1] == "MOM'S TEST: BLOCK?"); pg.click('#edit'); pg.fill('#big', 'Hello'); pg.click('#blockForm button'); pg.wait_for_function("[...document.querySelectorAll('.tile .name')].some(e => e.textContent === \"MOM'S HELLO\")", timeout=60000); check('change its words', len(names()) == 10)
+        pg.click('[data-tab=music]'); pg.evaluate('p => { addSongs(p) }', [str(T / 'song.wav')]); pg.wait_for_selector('.song'); shot('4-music')
+        pg.click('[data-tab=videos]'); pg.click('.tile >> nth=0'); pg.click('#play'); time.sleep(4.5); st = pg.evaluate('({at, playing, err: video.error && video.error.message, song: song.currentTime, songErr: song.error && song.error.message})'); shot('5-playing'); pg.click('#play')
+        check(f'plays on into the next tile with music {st}', st['at'] >= 1 and st['playing'] and not st['err'] and st['song'] > 2)
+        pg.wait_for_function("[...document.querySelectorAll('.tile .pic')].every(e => e.style.backgroundImage)"); check('pictures on every tile', True)
+        for w, h in ((1366, 768), (980, 640)):
+            pg.set_viewport_size({'width': w, 'height': h}); time.sleep(0.3); shot(f'6-{w}'); check(f'fits {w}x{h}', pg.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight'))
+        pg.evaluate('f => { S.folder = f }', str(T / 'out')); pg.click('#export'); pg.fill('#movieName', 'Window test'); shot('7-export'); pg.click('#go'); pg.wait_for_selector('#stop'); time.sleep(1); pg.click('#stop'); pg.wait_for_selector('#msg[open]'); check('stop', pg.inner_text('#msg h1') == 'Stopped'); pg.click('#msg .yes')
+        pg.click('#export'); pg.click('#go'); pg.wait_for_selector('#watch', timeout=120000, state='visible'); shot('8-done'); f = pathlib.Path(pg.inner_text('#doneWhere')); pg.click('#done .close')
+        want = pg.evaluate('total()'); got = pg.evaluate("async p => (await call('read_videos', { paths: [p] }))[0].dur", str(f)); check(f'movie made: {f.name} {got:.1f}s, expected {want:.1f}s', f.exists() and abs(got - want) < 0.5)
+        check('music and no-music copies', sorted(x.name for x in (T / 'out').glob('*.*')) == ['Window test (music only).m4a', 'Window test (no music).mp4', 'Window test.mp4'])
+        time.sleep(0.6); n = names(); pg.reload(); pg.wait_for_function('k => document.querySelectorAll(".tile").length === k', arg=len(n)); check('list is still there after a restart', names() == n)
+finally:
+    app.terminate(); app.wait(); time.sleep(1); real.unlink(missing_ok=True); keep is not None and real.write_bytes(keep); shutil.rmtree(T, ignore_errors=True)
+print('ALL GOOD' if not problems else 'PROBLEMS: ' + '; '.join(problems)); sys.exit(bool(problems))

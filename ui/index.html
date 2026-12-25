@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Camp Movie Maker</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<svg hidden>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M12 9v7"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4zM17 9.5l4.5 5M21.5 9.5l-4.5 5"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="m4 20 1-4L16.500 4.500l3 3L8 19z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5v14L8 12zM6 5v14"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5v14l10-7zM18 5v14"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+</svg>
+
+<header>
+  <b class="brand"><svg><use href="#i-film"/></svg>Camp Movie Maker</b>
+  <button id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
+  <button id="redo"><svg><use href="#i-redo"/></svg>Redo</button>
+  <span id="saved" class="dim">Everything saves by itself</span>
+  <button id="export" class="main"><svg><use href="#i-film"/></svg>Make the movie</button>
+</header>
+
+<main>
+  <section id="library">
+    <nav role="tablist">
+      <button role="tab" data-tab="videos"><svg><use href="#i-video"/></svg>Videos</button>
+      <button role="tab" data-tab="blocks"><svg><use href="#i-text"/></svg>Title blocks</button>
+      <button role="tab" data-tab="music"><svg><use href="#i-music"/></svg>Music</button>
+    </nav>
+    <div class="pane" id="videos">
+      <div class="row"><button id="folder"><svg><use href="#i-folder"/></svg>Pick the videos folder</button><button id="addVideos"><svg><use href="#i-plus"/></svg>Add videos</button></div>
+      <p class="dim">Picking a folder puts the days in camp order, with week and day blocks between them.</p>
+      <div class="grid" id="videoGrid"></div>
+    </div>
+    <div class="pane" id="blocks">
+      <form id="blockForm">
+        <canvas id="blockView" width="480" height="270"></canvas>
+        <div><label>Small line on top <span class="dim">(can be empty)</span><input id="top" maxlength="30" autocomplete="off"></label>
+        <label>Big words<input id="big" maxlength="30" autocomplete="off" required></label>
+        <button class="green"><svg><use href="#i-plus"/></svg>Add to the movie</button></div>
+      </form>
+      <h2>Ready-made blocks</h2><div class="grid" id="blockGrid"></div>
+    </div>
+    <div class="pane" id="music">
+      <div class="row"><button id="addSongs"><svg><use href="#i-plus"/></svg>Add songs</button><label class="vol">Music volume<input type="range" id="volume" min="0" max="100"></label></div>
+      <p class="dim">Songs play in this order and start over until the movie ends. The music gets quiet by itself where a day has its own sound.</p>
+      <div id="songList"></div>
+    </div>
+  </section>
+  <section id="player">
+    <div id="stage"><video id="video" preload="auto"></video><p id="stageNote"></p></div>
+    <input type="range" id="seek" min="0" max="1000" value="0" step="0.1" aria-label="Place in the movie">
+    <div class="controls"><span id="now" class="dim"></span><button id="prev"><svg><use href="#i-prev"/></svg>Back</button><button id="play" class="green"><svg><use href="#i-play"/></svg><span>Play</span></button><button id="next"><svg><use href="#i-next"/></svg>Next</button><span id="clock"></span></div>
+  </section>
+</main>
+
+<section id="timeline">
+  <div class="tools">
+    <button id="left"><svg><use href="#i-left"/></svg>Move earlier</button><button id="right"><svg><use href="#i-right"/></svg>Move later</button>
+    <button id="sound"><svg><use href="#i-sound"/></svg><span>Turn sound on</span></button><button id="edit"><svg><use href="#i-pencil"/></svg>Change words</button><button id="remove"><svg><use href="#i-trash"/></svg>Remove</button>
+    <span id="total"></span>
+  </div>
+  <div id="track"></div>
+  <div id="musicRow"></div>
+</section>
+
+<dialog id="exportBox">
+  <form method="dialog" id="ask"><h1>Make the movie</h1>
+    <label>Movie name<input id="movieName" maxlength="80" autocomplete="off"></label>
+    <label>Save it in<span class="row"><output id="saveIn"></output><button type="button" id="where"><svg><use href="#i-folder"/></svg>Change</button></span></label>
+    <p class="dim" id="exportNote"></p>
+    <div class="row end"><button type="button" class="close">Cancel</button><button type="button" id="go" class="green"><svg><use href="#i-film"/></svg>Start</button></div></form>
+  <div id="working"><h1>Making the movie...</h1><p id="step"></p><progress id="bar" max="100" value="0"></progress><p class="dim" id="left_"></p><div class="row end"><button id="stop">Stop</button></div></div>
+  <div id="done"><h1>The movie is ready</h1><p id="doneWhere"></p><div class="row end"><button class="close">Close</button><button id="show"><svg><use href="#i-folder"/></svg>Show in folder</button><button id="watch" class="green"><svg><use href="#i-play"/></svg>Watch it</button></div></div>
+</dialog>
+<dialog id="msg"><h1></h1><div></div><div class="row end"><button class="no">Cancel</button><button class="yes green">OK</button></div></dialog>
+<div id="busy" hidden>Looking at the videos...</div>
+<script src="block.js"></script><script src="app.js"></script>
+</body></html>
