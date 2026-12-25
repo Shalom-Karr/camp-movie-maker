@@ -31,8 +31,8 @@ T.event.listen('open-file', ({ payload }) => openFile(payload));
 // ---- updates: signed releases on GitHub, checked and installed by Tauri's updater
 let later = '';
 async function lookForUpdate(asked) {
-  let u; const look = () => T.updater.check(); try { u = asked ? await busy('Looking for a new version...', look) : await look(); } catch { return; }
-  if (u === undefined) return; const have = await T.app.getVersion();
+  let u; const look = () => T.updater.check(); try { u = asked ? await busy('Looking for a new version...', () => look().catch(() => 'no')) : await look(); } catch { return; }
+  if (u === 'no') return say('Could not look for a new version', 'Check the internet connection and try again later.'); const have = await T.app.getVersion();
   if (!u) return asked && say('You have the newest version', `This is version ${have}.`);
   if (!asked && u.version === later) return; if (document.querySelector('dialog[open]') || !$('busy').hidden) return setTimeout(() => lookForUpdate(asked), 60000); offer(u, have);
 }

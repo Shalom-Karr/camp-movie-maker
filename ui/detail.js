@@ -83,7 +83,7 @@ $('begins').onclick = () => tab('joins');
 // ---- transitions
 let toy = 0;
 $('joinGrid').replaceChildren(...JOINS.map(([kind, name]) => {
-  const c = el('button', 'card', '<span class="pic"><span class="a">1</span><span class="b">2</span></span><span class="name"></span>'), [a, b] = c.querySelectorAll('.a, .b'); c.dataset.join = kind; c.querySelector('.name').textContent = name; mix(a, b, kind, ['fadeblack', 'fadewhite', 'zoomin'].includes(kind) ? 0.3 : 0.5); if (!kind || kind === 'cut') mix(a, b, kind, 1);
+  const c = el('button', 'card', '<span class="pic"><span class="a">1</span><span class="b">2</span></span><span class="name"></span>'), [a, b] = c.querySelectorAll('.a, .b'); c.dataset.join = kind; c.querySelector('.name').textContent = name; mix(a, b, kind, ['fadeblack', 'fadewhite', 'zoomin', 'flip', 'flipv', 'spin'].includes(kind) ? 0.3 : 0.5); if (!kind || kind === 'cut') mix(a, b, kind, 1);
   c.onpointerenter = () => { let t = -8; clearInterval(toy); toy = setInterval(() => { t = t > 38 ? -8 : t + 1; mix(a, b, kind, Math.max(0, Math.min(1, t / 25))); }, 40); }; c.onpointerleave = () => clearInterval(toy);
   c.onclick = () => joinAll({ join: kind }); return c;
 }));
