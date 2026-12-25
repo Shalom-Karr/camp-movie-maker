@@ -1,7 +1,6 @@
 'use strict';
 // Where every clip sits in the movie, and watching it before it is made. engine.rs (pieces) counts the same way.
-const PLAIN = { start: 0, full: 0, speed: 1, vol: 1, turn: 0, fill: false, bright: 1, color: 1, join: '', join_len: 1 };
-const JOINS = [['', 'Quick fade (usual)'], ['cut', 'Straight cut'], ['fade', 'Blend'], ['fadeblack', 'Through black'], ['fadewhite', 'Through white'], ['slideleft', 'Slide left'], ['slideright', 'Slide right'], ['wipeleft', 'Wipe left'], ['wiperight', 'Wipe right'], ['circleopen', 'Circle'], ['zoomin', 'Zoom in']];
+const PLAIN = { start: 0, full: 0, speed: 1, vol: 1, turn: 0, fill: false, bright: 1, color: 1, join: '', join_len: 1, caption: null, motion: '', bits: [], bitsSecs: 0, bitsMove: '' };
 const edit = i => ({ ...PLAIN, ...i.edit }), setEdit = (i, e) => i.edit = { ...edit(i), full: edit(i).full || i.dur, ...e };
 const blends = i => i && !['', 'cut'].includes(edit(i).join), frames = i => Math.max(1, Math.round(i.dur * 25));
 let plan = [], length = 0;
@@ -13,34 +12,36 @@ function measure() {
 }
 const total = () => length, startOf = n => plan[n]?.at ?? 0;
 
+const layer = v => v.closest('.layer'), pictures = new Map();
 let video = $('video'), spare = $('video2'), clockwork = 0, shown = 0;
 const local = () => { const i = S.items[at]; return i ? Math.max(0, Math.min((video.currentTime - edit(i).start) / edit(i).speed, plan[at].len)) : 0; }, here = () => startOf(at) + local();
 function dress(v, i, now = {}) { // sound, speed and looks of a clip; now = a slider being moved
   const e = { ...edit(i), ...now }; v.muted = !i.sound; v.volume = Math.min(1, e.vol); v.playbackRate = e.speed;
   v.style.filter = e.bright !== 1 || e.color !== 1 ? `saturate(${e.color}) brightness(${e.bright})` : ''; v.style.objectFit = e.fill ? 'cover' : 'contain'; v.style.setProperty('--turn', e.turn + 'deg'); v.classList.toggle('side', e.turn % 180 === 90);
+  const c = layer(v).querySelector('.ink'), key = JSON.stringify(e.caption); if (c.dataset.now !== key) { c.dataset.now = key; e.caption ? drawWords(c, e.caption) : c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+  const b = layer(v).querySelector('.bits'), all = JSON.stringify(e.bits); if (b.dataset.now !== all) { b.dataset.now = all; drawBits(b, e.bits, pictures); getPictures(e.bits).then(is => is && b.dataset.now === all && drawBits(b, e.bits, pictures)); }
+}
+async function getPictures(bits) { // elements that are picture files; says whether something new arrived
+  let news = false; for (const { what } of bits) if (what.includes(':') && !pictures.has(what)) { const p = new Image(); p.crossOrigin = 'anonymous'; p.src = T.core.convertFileSrc(what); try { await p.decode(); pictures.set(what, p); news = true; } catch { /* missing file: nothing to draw */ } } return news;
+}
+// the slow zoom or move, p from 0 to 1; Part::motion in engine.rs is the same thing
+function pose(kind, p) { const z = kind === 'in' ? 1 + 0.25 * p : kind === 'out' ? 1.25 - 0.25 * p : kind ? 1.2 : 1, x = kind === 'left' ? 1 - p : kind === 'right' ? p : 0.5, y = kind === 'up' ? 1 - p : kind === 'down' ? p : 0.5; return kind ? `scale(${z}) translate(${-100 * (1 - 1 / z) * x}%, ${-100 * (1 - 1 / z) * y}%)` : ''; }
+const sways = (kind, t) => kind === 'bounce' ? `translateY(${-20 / 10.8 * Math.abs(Math.sin(t * 3.8))}%)` : kind === 'sway' ? `translateX(${26 / 19.2 * Math.sin(t * 2.5)}%)` : '';
+function dressUp(v, i, t) { // words, elements and motion at one moment of the clip; standing still, timed ones are simply there or not
+  const e = edit(i), fade = s => !s || s >= i.dur ? 1 : t >= s ? 0 : playing ? Math.max(0, Math.min(1, t / 0.3, (s - t) / 0.3)) : 1, set = (c, s, move) => { c = layer(v).querySelector(c).style; c.opacity = fade(s); c.transform = playing ? sways(move, t) : ''; };
+  set('.ink', e.caption?.secs || 0, e.caption?.move); set('.bits', e.bitsSecs, e.bitsMove); layer(v).querySelector('.mover').style.transform = pose(e.motion, t * 25 / Math.max(1, frames(i) - 1));
 }
 function load(v, i, from = 0) {
   const u = T.core.convertFileSrc(i.path), t = edit(i).start + from * edit(i).speed; if (v.getAttribute('src') !== u) v.src = u;
   if (Math.abs(v.currentTime - t) > 0.02) v.currentTime = t; dress(v, i);
 }
-// how two pictures share the screen, p from 0 (only a) to 1 (only b)
-const step01 = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-function mix(a, b, kind, p) {
-  const A = { opacity: 1, transform: '', clipPath: '' }, B = { opacity: 1, transform: '', clipPath: '' }; let back = '#000';
-  if (kind === 'fade') B.opacity = p; if (kind === 'fadeblack' || kind === 'fadewhite') { A.opacity = Math.max(0, 1 - 2 * p); B.opacity = Math.max(0, 2 * p - 1); if (kind === 'fadewhite') back = '#fff'; }
-  if (kind === 'slideleft') { A.transform = `translateX(${-100 * p}%)`; B.transform = `translateX(${100 - 100 * p}%)`; } if (kind === 'slideright') { A.transform = `translateX(${100 * p}%)`; B.transform = `translateX(${100 * p - 100}%)`; }
-  if (kind === 'wipeleft') B.clipPath = `inset(0 0 0 ${100 - 100 * p}%)`; if (kind === 'wiperight') B.clipPath = `inset(0 ${100 - 100 * p}% 0 0)`;
-  if (kind === 'circleopen') B.clipPath = `circle(${70.7 * Math.max(0, 3 * p - 1)}%)`; if (kind === 'zoomin') { A.transform = `scale(${1 / Math.max(0.02, step01(1 - 2 * p))})`; B.opacity = step01(2 * p - 1); }
-  if (kind === 'cut') B.opacity = p < 0.5 ? 0 : 1; if (kind === '') { A.opacity = Math.max(0, 1 - 2 * p); B.opacity = Math.max(0, 2 * p - 1); }
-  Object.assign(a.style, A, { visibility: 'visible', zIndex: 1 }); Object.assign(b.style, B, { visibility: 'visible', zIndex: 2 }); a.parentElement.style.background = back;
-}
-const alone = () => { Object.assign(video.parentElement.style, { opacity: 1, transform: '', clipPath: '', visibility: 'visible', zIndex: 1 }); spare.parentElement.style.visibility = 'hidden'; $('frame').style.background = '#000'; };
+const alone = () => { Object.assign(layer(video).style, { opacity: 1, transform: '', clipPath: '', visibility: 'visible', zIndex: 1 }); layer(spare).style.visibility = 'hidden'; $('frame').style.background = '#000'; };
 const left = () => plan[at].len - local(), follows = () => { const i = S.items[at], n = S.items[at + 1]; return n && !plan[at + 1].mix && n.path === i.path && edit(n).speed === edit(i).speed && Math.abs(edit(i).start + i.dur * edit(i).speed - edit(n).start) < 0.05; };
 function cue() { const n = S.items[at + 1]; if (n && !follows()) { spare.pause(); load(spare, n, Math.max(0, plan[at + 1].mix - left())); } }
 function paint() { // show the blend if the line is inside one
-  const n = S.items[at + 1], d = n ? plan[at + 1].mix : 0, l = left(); if (!d || l >= d) return alone();
+  const n = S.items[at + 1], d = n ? plan[at + 1].mix : 0, l = left(); dressUp(video, S.items[at], local()); if (d && l < d) dressUp(spare, n, d - l); if (!d || l >= d) return alone();
   const p = 1 - l / d; if (!playing) load(spare, n, d - l); else if (spare.paused) spare.play().catch(() => {});
-  mix(video.parentElement, spare.parentElement, edit(n).join, p); video.volume = Math.min(1, edit(S.items[at]).vol) * (1 - p); spare.volume = Math.min(1, edit(n).vol) * p;
+  mix(layer(video), layer(spare), edit(n).join, p); video.volume = Math.min(1, edit(S.items[at]).vol) * (1 - p); spare.volume = Math.min(1, edit(n).vol) * p;
 }
 function show(n, from = 0) {
   at = n; const i = S.items[n], note = $('stageNote'); shown = i;

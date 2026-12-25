@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Camp Movie Maker</title><meta name="description" content="A free Windows program that joins your videos into one long movie, with title blocks, music, transitions and simple editing."><link rel="stylesheet" href="style.css"></head>
+<body>
+<nav><b>Camp Movie Maker</b><a href="#feedback">Send feedback</a><a href="https://github.com/Shalom-Karr/camp-movie-maker">Source code</a></nav>
+<main>
+  <section class="top">
+    <h1>Turn a folder of videos into one long movie</h1>
+    <p>Put them in order, add title blocks and music, and click <b>Make the movie</b>. Free, for Windows. Your videos stay on your computer.</p>
+    <p><a class="green" href="/download">Download for Windows</a></p>
+    <p class="small">If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>. The program is not signed.</p>
+    <img src="screen.png" width="1366" height="768" alt="The program with a movie being edited: clips on a timeline, a preview, and transitions to choose from">
+  </section>
+  <section class="two">
+    <div><h2>Simple</h2><p>Drag videos into order, type title blocks, add songs, and watch it before it is made. Everything saves by itself, and you can go back to any earlier version.</p></div>
+    <div><h2>Detailed</h2><p>Right click to cut a clip, change many clips at once, and add words, stickers, slow zooms and transitions.</p></div>
+    <div><h2>Setup files</h2><p>One small file can hold a whole camp's order and title blocks, so next year starts ready. <a href="https://github.com/Shalom-Karr/camp-movie-maker#setup-files">How to write one</a></p></div>
+  </section>
+  <section id="feedback">
+    <h2>Send feedback or ask for a feature</h2>
+    <form id="form">
+      <label>What is it about?<select name="kind"><option value="idea">I have an idea</option><option value="broken">Something is broken</option><option value="other">Something else</option></select></label>
+      <label>Your message<textarea name="text" rows="6" maxlength="5000" required></textarea></label>
+      <label>Email or name, if you want an answer <span class="small">(can be empty)</span><input name="contact" maxlength="200" autocomplete="email"></label>
+      <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+      <button class="green">Send</button><p id="said" role="status"></p>
+    </form>
+  </section>
+</main>
+<script src="feedback.js"></script>
+</body></html>

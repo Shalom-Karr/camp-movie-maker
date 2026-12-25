@@ -1,0 +1,10 @@
+{
+  "name": "video-tool",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS" },
+  "routes": [{ "pattern": "video-tool.shalomkarr.com", "custom_domain": true }],
+  "workers_dev": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "video-tool", "database_id": "3f749bf2-99e1-4e67-a9a5-0fe1e1567b55", "migrations_dir": "migrations" }],
+  "ratelimits": [{ "name": "SLOW", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } }]
+}

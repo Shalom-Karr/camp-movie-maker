@@ -1,5 +1,5 @@
 //! Builds a real little movie with ffmpeg and measures it. Needs scripts/get-ffmpeg.ps1 to have run.
-use camp_movie_maker::engine::*;
+use camp_movie_maker::{blends::BLENDS, engine::*};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -98,40 +98,81 @@ fn color(e: &Engine, p: &Path, at: f64, crop: &str) -> [u8; 3] {
     o.stdout[..3].try_into().unwrap()
 }
 
+/// A folder with ffmpeg for one test; gone when the test is over.
+struct Kit { e: Engine, t: PathBuf }
+impl Drop for Kit { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.t); } }
+impl Kit {
+    fn new(name: &str) -> Kit { let (e, t) = setup(name); Kit { e, t } }
+    fn build(&self, name: &str, items: Vec<Item>) -> PathBuf {
+        let p = Project { items, songs: vec![], volume: 1.0, folder: self.t.join("out").join(name).to_string_lossy().into(), name: name.into() };
+        self.e.make(&p, &mut |_, _| {}, &AtomicBool::new(false)).unwrap()
+    }
+    /// red, then green, then blue, two seconds each; a beep only while it is green
+    fn rgb(&self) -> Rgb {
+        let a = self.t.join("rgb.mp4");
+        ff(&self.e, &["-f", "lavfi", "-i", "color=red:s=640x360:r=30:d=2", "-f", "lavfi", "-i", "color=lime:s=640x360:r=30:d=2", "-f", "lavfi", "-i", "color=blue:s=640x360:r=30:d=2", "-f", "lavfi", "-i", "sine=f=500:r=44100:d=6", "-filter_complex", "[0][1][2]concat=n=3[v];[3]volume='between(t,2,4)':eval=frame[a]", "-map", "[v]", "-map", "[a]", "-pix_fmt", "yuv420p"], &a);
+        Rgb(self.e.video(&a, true).unwrap().unwrap())
+    }
+    /// a see-through picture with a white bottom right corner
+    fn corner(&self) -> String { let k = self; let words = k.t.join("words.png"); ff(&k.e, &["-f", "lavfi", "-i", "color=white@0:s=1920x1080,format=rgba,drawbox=x=960:y=540:w=960:h=540:c=white@1:t=fill:replace=1", "-frames:v", "1"], &words); words.to_string_lossy().into() }
+}
+struct Rgb(Item);
+impl Rgb { fn cut(&self, start: f64, dur: f64, ed: Edit) -> Item { Item { dur, edit: Edit { start, full: 6.0, ..ed }, ..self.0.clone() } } }
+fn with(join: &str) -> Edit { Edit { join: join.into(), ..Edit::default() } }
+fn near(got: [u8; 3], want: [u8; 3], what: &str) { assert!(got.iter().zip(want).all(|(g, w)| g.abs_diff(w) < 40), "{what}: {got:?}, expected {want:?}"); }
+const RED: [u8; 3] = [255, 0, 0]; const GREEN: [u8; 3] = [0, 255, 0]; const BLUE: [u8; 3] = [0, 0, 255];
+
 #[test]
-fn cuts_and_blends_are_exact() {
-    let (e, t) = setup("detail");
-    // red, then green, then blue, two seconds each; a beep only while it is green
-    let a = t.join("rgb.mp4");
-    ff(&e, &["-f", "lavfi", "-i", "color=red:s=640x360:r=30:d=2", "-f", "lavfi", "-i", "color=lime:s=640x360:r=30:d=2", "-f", "lavfi", "-i", "color=blue:s=640x360:r=30:d=2", "-f", "lavfi", "-i", "sine=f=500:r=44100:d=6", "-filter_complex", "[0][1][2]concat=n=3[v];[3]volume='between(t,2,4)':eval=frame[a]", "-map", "[v]", "-map", "[a]", "-pix_fmt", "yuv420p"], &a);
-    let tall = t.join("tall.mp4"); // top half white, bottom half black
-    ff(&e, &["-f", "lavfi", "-i", "color=white:s=360x640:r=25:d=4", "-vf", "drawbox=y=320:h=320:c=black:t=fill", "-pix_fmt", "yuv420p"], &tall);
-    let whole = e.video(&a, true).unwrap().unwrap();
-    let cut = |start: f64, dur: f64, ed: Edit| Item { dur, edit: Edit { start, full: 6.0, ..ed }, ..whole.clone() };
-    let with = |join: &str| Edit { join: join.into(), ..Edit::default() };
-    let build = |name: &str, items: Vec<Item>| {
-        let p = Project { items, songs: vec![], volume: 1.0, folder: t.join("out").to_string_lossy().into(), name: name.into() };
-        e.make(&p, &mut |_, _| {}, &AtomicBool::new(false)).unwrap()
-    };
-    let near = |got: [u8; 3], want: [u8; 3], what: &str| assert!(got.iter().zip(want).all(|(g, w)| g.abs_diff(w) < 40), "{what}: {got:?}, expected {want:?}");
-    let (red, green, blue) = ([255, 0, 0], [0, 255, 0], [0, 0, 255]);
-
+fn cuts_and_speed() {
+    let k = Kit::new("cuts_and_speed"); let r = k.rgb();
     // the green part twice as fast, straight into the blue part, then the red part at half speed and half brightness
-    let f = build("cuts", vec![cut(2.0, 1.0, Edit { speed: 2.0, ..with("") }), cut(4.0, 2.0, with("cut")), cut(0.0, 4.0, Edit { speed: 0.5, bright: 0.5, ..with("cut") })]);
-    assert!((e.probe(&f).unwrap().dur - 7.0).abs() < 0.06);
-    for (at, want) in [(0.5, green), (0.92, green), (1.04, blue), (2.92, blue), (3.04, [128, 0, 0]), (6.5, [128, 0, 0])] { near(color(&e, &f, at, ""), want, &format!("at {at}")); }
-    assert!(loud(&e, &f, 0.35, 0.3) > -40.0 && loud(&e, &f, 1.2, 5.0) < -60.0, "the beep stays with the green part");
+    let f = k.build("cuts", vec![r.cut(2.0, 1.0, Edit { speed: 2.0, ..with("") }), r.cut(4.0, 2.0, with("cut")), r.cut(0.0, 4.0, Edit { speed: 0.5, bright: 0.5, ..with("cut") })]);
+    assert!((k.e.probe(&f).unwrap().dur - 7.0).abs() < 0.06);
+    for (at, want) in [(0.5, GREEN), (0.92, GREEN), (1.04, BLUE), (2.92, BLUE), (3.04, [128, 0, 0]), (6.5, [128, 0, 0])] { near(color(&k.e, &f, at, ""), want, &format!("at {at}")); }
+    assert!(loud(&k.e, &f, 0.35, 0.3) > -40.0 && loud(&k.e, &f, 1.2, 5.0) < -60.0, "the beep stays with the green part");
+}
 
+#[test]
+fn blends() {
+    let k = Kit::new("blends"); let r = k.rgb(); let k2 = &k;
     // blends: the movie gets shorter by each one, and the middle of a blend shows both clips
-    let f = build("blend", vec![cut(0.0, 2.0, with("")), cut(4.0, 2.0, with("fade")), cut(2.0, 2.0, with("wipeleft"))]);
-    assert!((e.probe(&f).unwrap().dur - 4.0).abs() < 0.06);
-    near(color(&e, &f, 0.8, ""), red, "before the blend"); near(color(&e, &f, 1.5, ""), [128, 0, 128], "half red, half blue"); near(color(&e, &f, 2.0, ""), blue, "blend is over");
-    near(color(&e, &f, 2.5, "crop=600:1080:0:0,"), blue, "wipe, left side"); near(color(&e, &f, 2.5, "crop=600:1080:1320:0,"), green, "wipe, right side");
-    for b in BLENDS { build(b, vec![cut(0.0, 1.0, with("")), cut(4.0, 1.0, with(b))]); }
+    let f = k.build("blend", vec![r.cut(0.0, 2.0, with("")), r.cut(4.0, 2.0, with("fade")), r.cut(2.0, 2.0, with("wipeleft"))]);
+    assert!((k.e.probe(&f).unwrap().dur - 4.0).abs() < 0.06);
+    near(color(&k.e, &f, 0.8, ""), RED, "before the blend"); near(color(&k.e, &f, 1.5, ""), [128, 0, 128], "half RED, half blue"); near(color(&k.e, &f, 2.0, ""), BLUE, "blend is over");
+    near(color(&k.e, &f, 2.5, "crop=600:1080:0:0,"), BLUE, "wipe, left side"); near(color(&k.e, &f, 2.5, "crop=600:1080:1320:0,"), GREEN, "wipe, right side");
+    // every other one at least gives a movie of the right length
+    std::thread::scope(|s| for k in 0..4 { let (s2, r) = (k2, &r); s.spawn(move || for b in BLENDS.iter().skip(k).step_by(4) { let f = s2.build(b, vec![r.cut(0.0, 1.0, with("")), r.cut(4.0, 1.0, with(b))]); assert!((s2.e.probe(&f).unwrap().dur - 1.52).abs() < 0.06, "{b}"); }); });
+}
 
+#[test]
+fn words() {
+    let k = Kit::new("words"); let (r, words) = (k.rgb(), k.corner());
+    // words over the picture: white in the bottom right corner, here for one second of a red clip that starts with a blend
+    let say = |secs: f64, join: &str| Edit { layers: vec![Layer { img: words.clone(), secs, ..Layer::default() }], ..with(join) };
+    let f = k.build("words", vec![r.cut(4.0, 2.0, with("")), r.cut(0.0, 2.0, say(1.2, "fade")), r.cut(2.0, 2.0, say(0.0, "cut"))]);
+    assert!((k.e.probe(&f).unwrap().dur - 5.0).abs() < 0.06); let (corner, rest) = ("crop=800:400:1040:600,", "crop=800:400:80:80,");
+    near(color(&k.e, &f, 0.9, corner), BLUE, "before the words"); near(color(&k.e, &f, 1.5, corner), [128, 128, 255], "the words blend in with their clip"); near(color(&k.e, &f, 1.5, rest), [128, 0, 128], "beside them");
+    near(color(&k.e, &f, 2.04, corner), [255, 128, 128], "fading out"); near(color(&k.e, &f, 2.5, corner), RED, "gone"); near(color(&k.e, &f, 3.1, corner), [255; 3], "all of the next clip"); near(color(&k.e, &f, 4.5, corner), [255; 3], "to its end"); near(color(&k.e, &f, 4.5, rest), GREEN, "and beside them");
+}
+
+#[test]
+fn motion() {
+    let k = Kit::new("motion"); let words = k.corner();
+    // zooming in pushes the border out of the picture; moving right ends at the right side; a bouncing layer still ends up in place
+    let ring = k.t.join("ring.mp4"); ff(&k.e, &["-f", "lavfi", "-i", "color=red:s=1920x1080:r=25:d=3", "-vf", "drawbox=x=0:y=0:w=150:h=1080:c=blue:t=fill,drawbox=x=1770:y=0:w=150:h=1080:c=lime:t=fill", "-pix_fmt", "yuv420p"], &ring);
+    let i = k.e.video(&ring, false).unwrap().unwrap(); let go = |m: &str, join: &str| Item { edit: Edit { motion: m.into(), ..with(join) }, ..i.clone() };
+    let f = k.build("motion", vec![go("in", ""), go("right", "cut"), Item { edit: Edit { layers: vec![Layer { img: words.clone(), r#move: "bounce".into(), ..Layer::default() }, Layer { img: words.clone(), secs: 1.0, r#move: "sway".into() }], ..with("cut") }, ..i.clone() }]);
+    let (l, r) = ("crop=60:600:10:200,", "crop=60:600:1850:200,"); assert!((k.e.probe(&f).unwrap().dur - 9.0).abs() < 0.06);
+    near(color(&k.e, &f, 0.4, l), BLUE, "zoom begins with the whole picture"); near(color(&k.e, &f, 2.6, l), RED, "and ends closer"); near(color(&k.e, &f, 3.04, l), BLUE, "move right begins at the left"); near(color(&k.e, &f, 5.9, l), RED, "leaves it"); near(color(&k.e, &f, 3.04, r), RED, "with the right side hidden"); near(color(&k.e, &f, 5.9, r), GREEN, "and ends there"); near(color(&k.e, &f, 8.0, "crop=600:300:1200:640,"), [255; 3], "two layers");
+}
+
+#[test]
+fn turn_and_fill() {
+    let k = Kit::new("turn_and_fill");
+    let tall = k.t.join("tall.mp4"); // top half white, bottom half black
+    ff(&k.e, &["-f", "lavfi", "-i", "color=white:s=360x640:r=25:d=4", "-vf", "drawbox=y=320:h=320:c=black:t=fill", "-pix_fmt", "yuv420p"], &tall);
     // turned a quarter clockwise the white top is on the right; "fill" leaves no black sides
-    let i = e.video(&tall, false).unwrap().unwrap();
-    let f = build("turn", vec![Item { dur: 1.0, edit: Edit { turn: 90, ..Edit::default() }, ..i.clone() }, Item { dur: 1.0, edit: Edit { fill: true, ..with("cut") }, ..i }]);
-    near(color(&e, &f, 0.6, "crop=600:900:1100:90,"), [255; 3], "right"); near(color(&e, &f, 0.6, "crop=600:900:200:90,"), [0; 3], "left"); near(color(&e, &f, 1.5, "crop=200:400:0:0,"), [255; 3], "filled to the edge");
-    std::fs::remove_dir_all(&t).unwrap();
+    let i = k.e.video(&tall, false).unwrap().unwrap();
+    let f = k.build("turn", vec![Item { dur: 1.0, edit: Edit { turn: 90, ..Edit::default() }, ..i.clone() }, Item { dur: 1.0, edit: Edit { fill: true, ..with("cut") }, ..i }]);
+    near(color(&k.e, &f, 0.6, "crop=600:900:1100:90,"), [255; 3], "right"); near(color(&k.e, &f, 0.6, "crop=600:900:200:90,"), [0; 3], "left"); near(color(&k.e, &f, 1.5, "crop=200:400:0:0,"), [255; 3], "filled to the edge");
 }

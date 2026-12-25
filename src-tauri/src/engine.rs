@@ -1,4 +1,5 @@
 //! Everything that touches video: reading files, sorting them into camp order, and building the movie with ffmpeg.
+use crate::blends::xfade;
 use crate::store::{is_ours, WORK};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -125,11 +126,23 @@ pub struct Edit {
     /// how the clip begins: "" = short fade, "cut" = nothing, or one of BLENDS over join_len seconds
     pub join: String,
     pub join_len: f64,
+    /// "", in, out, left, right, up or down: a slow zoom or move over the whole clip
+    pub motion: String,
+    /// words and elements, bottom one first
+    pub layers: Vec<Layer>,
 }
-impl Default for Edit { fn default() -> Self { Edit { start: 0.0, full: 0.0, speed: 1.0, vol: 1.0, turn: 0, fill: false, bright: 1.0, color: 1.0, join: String::new(), join_len: 1.0 } } }
+/// Something drawn over the picture. The window draws it; img is that drawing, 1920x1080 and see-through.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Layer {
+    pub img: String,
+    /// how long it stays, 0 = as long as the clip
+    pub secs: f64,
+    /// "", "bounce" or "sway"
+    pub r#move: String,
+}
+impl Default for Edit { fn default() -> Self { Edit { start: 0.0, full: 0.0, speed: 1.0, vol: 1.0, turn: 0, fill: false, bright: 1.0, color: 1.0, join: String::new(), join_len: 1.0, motion: String::new(), layers: vec![] } } }
 impl Edit { fn is_plain(&self) -> bool { *self == Edit::default() } fn pace(&self) -> f64 { self.speed.clamp(0.25, 8.0) } }
-/// ffmpeg's names; the window shows the same ones in player.js
-pub const BLENDS: [&str; 9] = ["fade", "fadeblack", "fadewhite", "slideleft", "slideright", "wipeleft", "wiperight", "circleopen", "zoomin"];
 const FPS: u64 = 25;
 
 /// A stretch of one clip, in movie frames.
@@ -143,7 +156,7 @@ fn frames(it: &Item) -> u64 { ((it.dur * FPS as f64).round() as u64).max(1) }
 fn pieces(items: &[Item]) -> Vec<Piece<'_>> {
     let n = items.len();
     let blend = |k: usize| -> u64 { // frames that clip k shares with the one before it
-        if k == 0 || k >= n || !BLENDS.contains(&items[k].edit.join.as_str()) { return 0; }
+        if k == 0 || k >= n || xfade(&items[k].edit.join).is_none() { return 0; }
         let d = ((items[k].edit.join_len.clamp(0.2, 3.0) * FPS as f64).round() as u64).min(frames(&items[k]) / 2).min(frames(&items[k - 1]) / 2);
         if d < 2 { 0 } else { d }
     };
@@ -163,9 +176,24 @@ impl Part<'_> {
         let e = &self.it.edit;
         args(&["-ss", &format!("{:.4}", e.start.max(0.0) + self.from as f64 / FPS as f64 * e.pace()), "-t", &format!("{:.4}", self.secs() * e.pace() + 1.0), "-i", &self.it.path])
     }
-    /// 1080p25 picture of exactly this many frames; the last picture is held if the file runs out early.
-    fn picture(&self) -> String {
-        let e = &self.it.edit; let mut f = String::new();
+    /// The layers that show in this stretch, and for how many frames of the clip (0 = all).
+    fn layers(&self) -> Vec<(&Layer, u64)> {
+        self.it.edit.layers.iter().filter_map(|c| { let end = (c.secs * FPS as f64).round() as u64; if end == 0 || end >= frames(self.it) { Some((c, 0)) } else { (end > self.from).then_some((c, end)) } }).collect()
+    }
+    /// The zoom or move, smooth because it does not round to whole pixels. pose in player.js is the same thing.
+    fn motion(&self) -> String {
+        let p = format!("((on-1+{})/{})", self.from, (frames(self.it) - 1).max(1));
+        let (z, x, y) = match self.it.edit.motion.as_str() {
+            "in" => (format!("(1+0.25*{p})"), "0.5".into(), "0.5".into()), "out" => (format!("(1.25-0.25*{p})"), "0.5".into(), "0.5".into()),
+            "left" => ("1.2".into(), format!("(1-{p})"), "0.5".into()), "right" => ("1.2".into(), p, "0.5".into()),
+            "up" => ("1.2".into(), "0.5".into(), format!("(1-{p})")), "down" => ("1.2".into(), "0.5".to_string(), p), _ => return String::new(),
+        };
+        let (l, t) = (format!("W*(1-1/{z})*{x}"), format!("H*(1-1/{z})*{y}")); let (r, b) = (format!("{l}+W/{z}"), format!("{t}+H/{z}"));
+        format!(",perspective=eval=frame:sense=source:interpolation=linear:x0='{l}':y0='{t}':x1='{r}':y1='{t}':x2='{l}':y2='{b}':x3='{r}':y3='{b}'")
+    }
+    /// 1080p25 picture of exactly this many frames, from input k to [out]; the last picture is held if the file runs out early. first = the input with its first layer.
+    fn picture(&self, k: usize, first: usize, out: &str) -> String {
+        let e = &self.it.edit; let mut f = format!("[{k}:v:0]");
         if e.pace() != 1.0 { f += &format!("setpts=PTS/{},", e.pace()); }
         f += "fps=25:start_time=0,";
         f += match e.turn { 90 => "transpose=1,", 180 => "hflip,vflip,", 270 => "transpose=2,", _ => "" };
@@ -173,9 +201,18 @@ impl Part<'_> {
         if e.color != 1.0 { f += &format!(",eq=saturation={:.2}", e.color.clamp(0.0, 2.0)); }
         if e.bright != 1.0 { let b = e.bright.clamp(0.2, 2.0); f += &format!(",colorchannelmixer=rr={b:.2}:gg={b:.2}:bb={b:.2}"); }
         f += &format!(",tpad=stop_mode=clone:stop=-1,trim=end_frame={}", self.len);
+        f += &self.motion();
+        let t = self.from as f64 / FPS as f64;
+        for (n, (layer, end)) in self.layers().into_iter().enumerate() {
+            let still = if end == 0 { "null".into() } else { // a layer for part of the clip fades in and out; time runs from the start of the clip
+                format!("format=rgba,loop=loop=-1:size=1,setpts=N/25/TB+{t}/TB,trim=end={0},fade=t=in:d=0.3:alpha=1,fade=t=out:st={1:.2}:d=0.3:alpha=1,setpts=PTS-{t}/TB", end as f64 / FPS as f64, (end as f64 / FPS as f64 - 0.3).max(0.0))
+            };
+            let go = match layer.r#move.as_str() { "bounce" => format!("x=0:y='-20*abs(sin((t+{t})*3.8))':"), "sway" => format!("x='26*sin((t+{t})*2.5)':y=0:"), _ => String::new() };
+            f += &format!("[{out}p{n}];[{}:v:0]{still}[{out}w{n}];[{out}p{n}][{out}w{n}]overlay={go}eof_action={}", first + n, if end == 0 { "repeat" } else { "pass" });
+        }
         if self.fade_in { f += ",fade=t=in:d=0.3"; }
         if self.fade_out { f += &format!(",fade=t=out:st={:.2}:d=0.3", (self.secs() - 0.3).max(0.0)); }
-        f + ",format=yuv420p"
+        f + &format!(",format=yuv420p[{out}]")
     }
     fn sound(&self) -> String {
         let e = &self.it.edit; let mut f = "aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo".to_string();
@@ -222,6 +259,17 @@ fn folder_day(p: &Path) -> Option<(u32, u32, u32)> {
 
 #[derive(Debug, PartialEq)]
 enum Spot { Start, Day(usize), End, Unknown }
+
+/// Look for files by name in a folder and everything under it.
+pub fn find(dir: &Path, names: &[String], out: &mut BTreeMap<String, PathBuf>, deep: u32) {
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        match e.file_type() {
+            Ok(t) if t.is_dir() && deep > 0 => find(&e.path(), names, out, deep - 1),
+            Ok(t) if t.is_file() => { let n = e.file_name().to_string_lossy().to_lowercase(); if names.contains(&n) { out.entry(n).or_insert_with(|| e.path()); } }
+            _ => {}
+        }
+    }
+}
 
 impl Engine {
     fn cmd(&self) -> Command {
@@ -283,6 +331,13 @@ impl Engine {
         self.ready_block(top, main).ok_or_else(|| "The title block could not be made.".into())
     }
 
+    /// Keep the drawing of a layer; the same drawing always gets the same name.
+    pub fn title_image(&self, png: &[u8]) -> Res<PathBuf> {
+        let p = self.data.join("titles").join(hash(png) + ".png");
+        if !p.exists() { fs::create_dir_all(p.parent().unwrap()).map_err(err)?; fs::write(&p, png).map_err(err)?; }
+        Ok(p)
+    }
+
     pub fn thumb(&self, p: &Path, at: f64) -> Res<PathBuf> {
         let m = fs::metadata(p).map_err(err)?;
         let out = self.data.join("thumbs").join(hash((p, m.len(), m.modified().ok(), format!("{at:.1}"))) + ".jpg");
@@ -332,11 +387,13 @@ impl Engine {
         let parts: Vec<&Part> = std::iter::once(&p.a).chain(&p.b).collect(); let len = p.a.len;
         let mut stamp = vec![];
         for x in &parts { let m = fs::metadata(&x.it.path).map_err(|_| format!("This file is not there any more: {}", x.it.path))?; stamp.push((m.len(), m.modified().ok())); }
+        let mut x: Vec<String> = parts.iter().flat_map(|p| p.input()).collect(); let mut n = parts.len();
+        let img: Vec<usize> = parts.iter().map(|p| { let first = n; for l in p.layers() { x.extend(args(&["-i", &l.0.img])); n += 1; } first }).collect();
         let look = match &p.b {
-            None => format!("[0:v:0]{}[v]", p.a.picture()),
-            Some(b) => format!("[0:v:0]{}[a];[1:v:0]{}[b];[a][b]xfade=transition={}:duration={}:offset=0,tpad=stop_mode=clone:stop=-1,trim=end_frame={len}[v]", p.a.picture(), b.picture(), b.it.edit.join, b.secs()),
+            None => p.a.picture(0, img[0], "v"),
+            Some(b) => format!("{};{};[a][b]xfade={}:duration={}:offset=0,tpad=stop_mode=clone:stop=-1,trim=end_frame={len}[v]", p.a.picture(0, img[0], "a"), b.picture(1, img[1], "b"), xfade(&b.it.edit.join).unwrap_or_default(), b.secs()),
         };
-        let mut x: Vec<String> = parts.iter().flat_map(|p| p.input()).collect(); x.extend(args(&["-filter_complex", &look, "-map", "[v]"])); x.extend(args(&LOOK));
+        x.extend(args(&["-filter_complex", &look, "-map", "[v]"])); x.extend(args(&LOOK));
         let v = work.join(hash((&x, &stamp)) + ".mp4");
         if !v.exists() {
             let part = v.with_extension("part.mp4"); x.push(s(&part));

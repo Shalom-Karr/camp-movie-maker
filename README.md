@@ -19,6 +19,10 @@ The switch is at the top. **Simple** has the steps above. **Detailed** adds a ti
 - **Cut at the line** (S), **Remove before**, **Remove after**, or drag the green edges of a clip. Arrow keys move the line one picture, with Shift one second. The video files are never changed.
 - Choose many clips with their little boxes, Ctrl or Shift and click, or **Choose all**, then turn their sound off, remove, drag or change them together.
 - Volume, speed, brightness, color, turn sideways, fill the screen.
+- **Words on video**: type a title or header on one clip or on all chosen clips. Font, size, place, color and how long it shows change for the chosen clips or for all words in the movie at once.
+- **Elements**: stickers or your own picture (a logo), dragged to their place on the screen.
+- **Motion**: a slow zoom or move over the clip. Words and elements can bounce or sway.
+- **Right click** a clip to cut it at that spot, copy, paste and everything else. Simple mode has a short right-click menu too.
 - **Transitions**: blend, through black or white, slide, wipe, circle, zoom. A transition overlaps two clips, so the movie gets that much shorter.
 
 Going back to Simple keeps everything done in Detailed.
@@ -45,7 +49,11 @@ A setup file is JSON that describes one camp: the order, title blocks and which 
 
 Only `name`, `weeks`, `days` and each day's `title` are needed. A video belongs to a day when its file name has one of the `match` words (the title if there are none; spaces and capitals do not matter), or when it is in a folder named by date, like `7.5.27`. `first` and `last` go to the start and end. `skip` leaves out files whose names begin that way. Videos that match nothing go to the end, with a note. Weeks and days without a video get no title block.
 
-**Version history** lists every change with its time. **Go back to this** brings the list back to that moment, and Undo reverses it. The newest 400 versions are kept.
+**File > Save** (Ctrl+S) writes a `.skvid` file with the whole movie list: order, cuts, words, music and all. Double-click it to open it again, or keep several for different versions. It does not contain the videos; if they moved or it is opened on another computer, the program asks for the folder they are in now. Closing the program with unsaved changes asks first.
+
+**Version history** lists every change with its time. Each one is also a `.skvid` file, named by date and time, in `Documents\Camp Movie Maker\Auto saves`. **Go back to this** brings the list back to that moment, and Undo reverses it. The newest 400 versions are kept.
+
+**Feedback** sends a message through [video-tool.shalomkarr.com](https://video-tool.shalomkarr.com): only what is typed and the version number.
 
 **Free up space** shows how much the leftover parts take and deletes them after you type CLEAR. It never touches videos, songs, finished movies or the version history.
 
@@ -61,9 +69,11 @@ python ../scripts/test-window.py         # clicks through the real window (needs
 ```
 
 - `src-tauri/src/engine.rs`: setup files, order, cuts and transitions, ffmpeg steps.
-- `src-tauri/src/store.rs`: the saved list, version history and clearing leftovers.
+- `src-tauri/src/store.rs`: the saved list, .skvid files, version history and clearing leftovers.
+- `src-tauri/src/blends.rs`: the transitions for ffmpeg; `ui/blends.js` is the same list for the preview.
+- `site/`: video-tool.shalomkarr.com, with the download link and the feedback inbox (Cloudflare Worker and D1).
 - `src-tauri/src/lib.rs`: the commands the window calls.
-- `ui/`: the window. `block.js` draws title blocks, `player.js` plays the list, `detail.js` is detailed mode. `measure` in `player.js` and `pieces` in `engine.rs` must count time the same way.
+- `ui/`: the window. `block.js` draws title blocks, `player.js` plays the list, `detail.js` is detailed mode, `files.js` saves and opens. `measure` in `player.js` and `pieces` in `engine.rs` must count time the same way.
 
 Pushing a `v*` tag tests, builds and publishes a release.
 

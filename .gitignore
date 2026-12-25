@@ -2,3 +2,5 @@ target/
 gen/
 src-tauri/resources/ffmpeg.exe
 *.log
+.wrangler/
+.dev.vars

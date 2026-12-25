@@ -73,7 +73,7 @@ async function makeBlock(top, main, words = 'Drawing the title block...') {
 // ---- drawing the window
 function draw() {
   measure(); if (S.items[at] !== shown) show(Math.max(0, Math.min(at, S.items.length - 1))); drawTrack(); drawLibrary(); drawSongs(); buttons(); tick();
-  clearTimeout(draw.t); draw.t = setTimeout(() => call('save_project', { project: S, label }).then(() => $('saved').textContent = 'Everything saves by itself', () => $('saved').textContent = 'Could not save the list'), 300);
+  clearTimeout(draw.t); draw.t = setTimeout(() => keep(), 300); fileLine();
 }
 function buttons() {
   const i = S.items[sel], n = S.items.length, l = chosen(), v = l.filter(x => x.kind === 'video'), on = v.some(x => x.sound), more = l.length > 1 ? ` (${l.length})` : '';
@@ -81,7 +81,7 @@ function buttons() {
   $('left').disabled = !i || sel === 0; $('right').disabled = !i || sel === n - 1; $('remove').disabled = !i; $('edit').disabled = l.length !== 1 || i?.kind !== 'block'; $('sound').disabled = !v.length;
   $('sound').innerHTML = on ? icon('quiet') + `<span>Turn sound off${more}</span>` : icon('sound') + `<span>Turn sound on${more}</span>`; $('remove').lastChild.textContent = 'Remove' + more;
   const c = S.items.filter(x => x.kind === 'video').length; $('total').textContent = n ? `${detailed() ? '' : `${c} video${c === 1 ? '' : 's'}, `}movie length ${clock(total())}` : '';
-  $('folder').classList.toggle('green', !n); if (detailed()) { drawProps(); drawJoins(); }
+  $('folder').classList.toggle('green', !n); if (detailed()) { drawProps(); drawJoins(); drawPane(); drawBitPane(); drawMotions(); }
 }
 function drawTrack() {
   if (detailed()) return drawScale();
@@ -168,8 +168,8 @@ $('blockForm').onsubmit = async e => {
   editing = -1; $('top').value = $('big').value = ''; $('blockForm').querySelector('button').innerHTML = icon('plus') + 'Add to the movie'; view();
 };
 onkeydown = e => {
-  if (e.target.matches('input:not([type=range]), select') || document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase();
-  if (e.ctrlKey && k === 'z') $('undo').click(); else if (e.ctrlKey && k === 'y') $('redo').click(); else if (k === 'delete') $('remove').click(); else if (k === ' ') $('play').click(); else if (!detailed()) return; else if (e.ctrlKey && k === 'a') $('all').click(); else if (!e.ctrlKey && k === 's') $('cut').click();
+  if (e.target.matches('input:not([type=range]), select, textarea') || document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase();
+  if (e.ctrlKey && k === 'z') $('undo').click(); else if (e.ctrlKey && k === 'y') $('redo').click(); else if (k === 'delete') $('remove').click(); else if (k === ' ') $('play').click(); else if (!detailed()) return; else if (e.ctrlKey && k === 'a') $('all').click(); else if (e.ctrlKey && k === 'c') copyClips(); else if (e.ctrlKey && k === 'v') pasteClips(); else if (!e.ctrlKey && k === 's') $('cut').click();
   else if ((k === 'arrowleft' || k === 'arrowright') && !e.target.matches('input')) { stopPlay(); seekTo(here() + (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 1 : STEP)); } else return; e.preventDefault();
 };
 
@@ -184,7 +184,7 @@ document.querySelectorAll('.close').forEach(b => b.onclick = () => $('exportBox'
 let began = 0;
 $('go').onclick = async () => {
   S.name = $('movieName').value.trim() || S.name; draw(); part('working'); $('bar').value = 0; $('step').textContent = 'Starting'; $('left_').textContent = ''; $('stop').disabled = false; began = Date.now();
-  try { movie = await call('make_movie', { project: { items: S.items, songs: S.songs, volume: S.volume, folder: S.folder, name: S.name } }); $('doneWhere').textContent = movie; part('done'); }
+  try { movie = await call('make_movie', { project: { items: await withWords(S.items), songs: S.songs, volume: S.volume, folder: S.folder, name: S.name } }); $('doneWhere').textContent = movie; part('done'); }
   catch (e) { $('exportBox').close(); if (e !== 'stopped') await say('The movie was not made', String(e)); else await say('Stopped', 'The parts that were done are kept, so it goes faster next time.'); }
 };
 T.event.listen('progress', ({ payload: [text, pct] }) => { $('step').textContent = text; $('bar').value = pct; const s = (Date.now() - began) / 1000; if (pct > 4 && s > 8) $('left_').textContent = `${Math.round(pct)}% done, about ${Math.max(1, Math.round(s * (100 - pct) / pct / 60))} min left`; });
@@ -192,20 +192,16 @@ $('stop').onclick = () => { $('stop').disabled = true; $('step').textContent = '
 $('watch').onclick = () => call('open_movie', { path: movie, folder: false }); $('show').onclick = () => call('open_movie', { path: movie, folder: true });
 
 // ---- version history and free space
-async function missing() {
-  const files = [...S.items, ...S.songs].map(i => i.path), ok = await call('exists', { paths: files }), gone = files.filter((_, n) => !ok[n]);
-  if (gone.length) await say('Some files are missing', 'They were moved or deleted since then:\n\n' + [...new Set(gone)].join('\n'));
-}
 const hour = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayName = t => { const d = new Date(t).toDateString(); return d === new Date().toDateString() ? 'Today' : d === new Date(Date.now() - 864e5).toDateString() ? 'Yesterday' : new Date(t).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); };
 $('history').onclick = async () => {
   stopPlay(); const box = $('versions'), all = await call('versions'); let day = ''; box.replaceChildren();
   if (!all.length) box.append(el('p', 'dim', 'No versions yet. One is saved each time you change the movie.'));
   all.forEach((v, n) => {
-    if (dayName(v.id) !== day) { day = dayName(v.id); const h = el('h2', ''); h.textContent = day; box.append(h); }
-    const r = el('div', 'version', `<time>${hour(v.id)}</time><span><b></b><span class="dim">${v.videos} video${v.videos === 1 ? '' : 's'}, ${v.blocks} title block${v.blocks === 1 ? '' : 's'}, ${v.songs} song${v.songs === 1 ? '' : 's'}, ${clock(v.length)} long</span></span>`);
+    if (dayName(v.saved) !== day) { day = dayName(v.saved); const h = el('h2', ''); h.textContent = day; box.append(h); }
+    const r = el('div', 'version', `<time>${hour(v.saved)}</time><span><b></b><span class="dim">${v.videos} video${v.videos === 1 ? '' : 's'}, ${v.blocks} title block${v.blocks === 1 ? '' : 's'}, ${v.songs} song${v.songs === 1 ? '' : 's'}, ${clock(v.length)} long</span></span>`);
     r.querySelector('b').textContent = r.querySelector('b').title = v.label || 'Changed'; const b = el('button', '', n ? icon('undo') + 'Go back to this' : 'This is now'); b.disabled = !n; r.append(b); box.append(r);
-    b.onclick = async () => { const p = await busy('Going back...', () => call('version', { id: v.id })); if (!p) return; $('historyBox').close(); await redraw(p.items); change(`Went back to ${day === 'Today' ? '' : day + ', '}${hour(v.id)}`, () => { S.items = p.items; S.songs = p.songs; S.volume = p.volume; remember(p.items); sel = 0; }, () => { stopPlay(); show(0); }); missing(); };
+    b.onclick = async () => { const p = await busy('Going back...', () => call('version', { id: v.id })); if (!p) return; $('historyBox').close(); await redraw(p.items); change(`Went back to ${day === 'Today' ? '' : day + ', '}${hour(v.saved)}`, () => { S.items = p.items; S.songs = p.songs; S.volume = p.volume; remember(p.items); sel = 0; }, () => { stopPlay(); show(0); }); missing(); };
   });
   $('historyBox').showModal(); box.scrollTop = 0;
 };
@@ -217,4 +213,13 @@ $('space').onclick = async () => {
 };
 $('spaceWord').oninput = () => $('spaceGo').disabled = $('spaceWord').value.trim().toUpperCase() !== 'CLEAR';
 $('spaceForm').onsubmit = async e => { e.preventDefault(); if ($('spaceGo').disabled) return; $('spaceBox').close(); const n = await busy('Clearing...', () => call('clear_cache', { folder: S.folder })); thumbs.clear(); draw(); if (n !== undefined) say('Space cleared', `${size(n)} is free again.`); };
+// ---- feedback
+$('tell').onclick = () => { stopPlay(); $('tellSaid').textContent = ''; $('tellBox').showModal(); $('tellText').focus(); };
+$('tellForm').onsubmit = async e => {
+  e.preventDefault(); $('tellGo').disabled = true; $('tellSaid').textContent = 'Sending...';
+  try {
+    const version = await T.app.getVersion(), r = await fetch('https://video-tool.shalomkarr.com/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: $('tellKind').value, text: $('tellText').value, contact: $('tellWho').value, version }) }), b = await r.json().catch(() => ({}));
+    if (!r.ok) throw b.error || 'It could not be sent. Please try again later.'; $('tellText').value = ''; $('tellBox').close(); say('Thank you!', 'Your message was sent.');
+  } catch (x) { $('tellSaid').textContent = typeof x === 'string' ? x : 'It could not be sent. Check the internet connection and try again. Your message is still here.'; } finally { $('tellGo').disabled = false; }
+};
 document.querySelectorAll('.shut').forEach(b => b.onclick = () => b.closest('dialog').close());
