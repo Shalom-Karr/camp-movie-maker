@@ -12,15 +12,84 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const STOPPED: &str = "stopped";
 pub const VIDEO: [&str; 6] = ["mp4", "mov", "m4v", "avi", "wmv", "mkv"];
-/// month, day, weekday, theme, keeps its own sound
-const DAYS: [(u32, u32, &str, &str, bool); 22] = [
-    (7, 6, "MONDAY", "DRAWSTRING", false), (7, 7, "TUESDAY", "HIGHCHAIR", false), (7, 8, "WEDNESDAY", "STARFRUIT", false), (7, 9, "THURSDAY", "BUTTERFLY", false),
-    (7, 10, "FRIDAY", "FISHBOWL", false), (7, 13, "MONDAY", "BEDTIME", false), (7, 14, "TUESDAY", "FLAGPOLE", false), (7, 15, "WEDNESDAY", "QUICKSAND", false),
-    (7, 16, "THURSDAY", "KEYBOARD", false), (7, 17, "FRIDAY", "FREEZEPOP", true), (7, 20, "MONDAY", "FUNFAIR", false), (7, 21, "TUESDAY", "WATERCOLOR", true),
-    (7, 22, "WEDNESDAY", "CHAMPIONSHIP", true), (7, 24, "FRIDAY", "FRIENDSHIP", false), (7, 27, "MONDAY", "BIRTHDAY", true), (7, 28, "TUESDAY", "CHECKOUT", false),
-    (7, 29, "WEDNESDAY", "OVERNIGHT", false), (7, 30, "THURSDAY", "SEARCHLIGHT", false), (7, 31, "FRIDAY", "CANDLESTICK", false), (8, 3, "MONDAY", "WATERCOURSE", false),
-    (8, 4, "TUESDAY", "MILKSHAKE", true), (8, 5, "WEDNESDAY", "SNAPSHOT", true),
-];
+/// A setup file: the order, title blocks and sound of one camp. Nothing about any camp is built in.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setup {
+    /// name of the movie
+    pub name: String,
+    /// file names that begin with these are left out
+    #[serde(default)]
+    pub skip: Vec<String>,
+    #[serde(default)]
+    pub first: Option<Group>,
+    pub weeks: Vec<Week>,
+    #[serde(default)]
+    pub last: Option<Group>,
+    #[serde(default)]
+    pub closing: Option<Words>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Group { pub r#match: Vec<String>, #[serde(default)] pub sound: bool }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Words { #[serde(default)] pub top: String, pub title: String }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Week { #[serde(default)] pub title: String, pub days: Vec<Day> }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Day {
+    /// 2026-07-06, for videos kept in a folder called 7.6.26
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub top: String,
+    pub title: String,
+    /// words to look for in the file name; the title if empty
+    #[serde(default, rename = "match")]
+    pub words: Vec<String>,
+    #[serde(default)]
+    pub sound: bool,
+}
+impl Day { fn ymd(&self) -> Option<(u32, u32, u32)> { let n: Vec<u32> = self.date.split('-').map(|x| x.parse().ok()).collect::<Option<_>>()?; (n.len() == 3 && n[0] > 1999 && (1..=12).contains(&n[1]) && (1..=31).contains(&n[2])).then(|| (n[0], n[1], n[2])) } }
+
+impl Setup {
+    pub fn read(p: &Path) -> Res<Setup> {
+        let t = fs::read_to_string(p).map_err(|_| "This file could not be read.".to_string())?;
+        let mut s: Setup = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| format!("This is not a setup file for this program.\n\n{e}"))?;
+        for w in &mut s.weeks { w.title = w.title.trim().to_uppercase(); for d in &mut w.days {
+            d.top = d.top.trim().to_uppercase(); d.title = d.title.trim().to_uppercase();
+            if d.words.is_empty() { d.words.push(d.title.clone()); }
+            if d.words.iter().any(|w| flat(w).is_empty()) { return Err("A day in the setup file has no title.".into()); }
+            if !d.date.is_empty() && d.ymd().is_none() { return Err(format!("{} has a date that is not like 2026-07-06: {}", d.title, d.date)); }
+        } }
+        if let Some(c) = &mut s.closing { c.top = c.top.trim().to_uppercase(); c.title = c.title.trim().to_uppercase(); }
+        if s.first.iter().chain(&s.last).any(|g| g.r#match.iter().any(|w| flat(w).is_empty())) { return Err("\"match\" in the setup file has an empty word.".into()); }
+        if s.weeks.iter().all(|w| w.days.is_empty()) { return Err("The setup file has no days in it.".into()); }
+        Ok(s)
+    }
+    fn days(&self) -> Vec<(&Week, &Day)> { self.weeks.iter().flat_map(|w| w.days.iter().map(move |d| (w, d))).collect() }
+    fn spot(&self, p: &Path) -> Spot {
+        let (name, days) = (flat(&name_of(p)), self.days()); let has = |words: &[String]| words.iter().any(|w| name.contains(&flat(w)));
+        let hits: Vec<usize> = (0..days.len()).filter(|&i| has(&days[i].1.words)).collect();
+        if hits.len() == 1 { return Spot::Day(hits[0]); }
+        if !hits.is_empty() { return Spot::Unknown; }
+        if self.first.as_ref().is_some_and(|g| has(&g.r#match)) { return Spot::Start; }
+        if self.last.as_ref().is_some_and(|g| has(&g.r#match)) { return Spot::End; }
+        folder_day(p).and_then(|f| days.iter().position(|d| d.1.ymd() == Some(f))).map_or(Spot::Unknown, Spot::Day)
+    }
+}
+fn flat(s: &str) -> String { s.to_uppercase().chars().filter(|c| c.is_alphanumeric()).collect() }
+/// "Day 2" before "Day 10"
+fn natural(s: &str) -> Vec<(u64, String)> {
+    let mut v = vec![(0u64, String::new())];
+    for c in s.to_lowercase().chars() {
+        if let Some(d) = c.to_digit(10) { if !v[v.len() - 1].1.is_empty() { v.push((0, String::new())); } let l = v.len() - 1; v[l].0 = v[l].0.saturating_mul(10).saturating_add(d as u64); } else { let l = v.len() - 1; v[l].1.push(c); }
+    }
+    v
+}
 type Res<T> = Result<T, String>;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -34,7 +103,90 @@ pub struct Item {
     pub path: String,
     #[serde(default)]
     pub sound: bool,
+    /// seconds in the movie, after cutting and speed
     pub dur: f64,
+    #[serde(default, skip_serializing_if = "Edit::is_plain")]
+    pub edit: Edit,
+}
+/// What detailed mode can change on one clip.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Edit {
+    /// seconds into the file where the clip begins, and the length of the whole file (0 = not cut yet)
+    pub start: f64,
+    pub full: f64,
+    pub speed: f64,
+    pub vol: f64,
+    /// quarter turns clockwise, in degrees
+    pub turn: u32,
+    pub fill: bool,
+    pub bright: f64,
+    pub color: f64,
+    /// how the clip begins: "" = short fade, "cut" = nothing, or one of BLENDS over join_len seconds
+    pub join: String,
+    pub join_len: f64,
+}
+impl Default for Edit { fn default() -> Self { Edit { start: 0.0, full: 0.0, speed: 1.0, vol: 1.0, turn: 0, fill: false, bright: 1.0, color: 1.0, join: String::new(), join_len: 1.0 } } }
+impl Edit { fn is_plain(&self) -> bool { *self == Edit::default() } fn pace(&self) -> f64 { self.speed.clamp(0.25, 8.0) } }
+/// ffmpeg's names; the window shows the same ones in player.js
+pub const BLENDS: [&str; 9] = ["fade", "fadeblack", "fadewhite", "slideleft", "slideright", "wipeleft", "wiperight", "circleopen", "zoomin"];
+const FPS: u64 = 25;
+
+/// A stretch of one clip, in movie frames.
+struct Part<'a> { it: &'a Item, from: u64, len: u64, fade_in: bool, fade_out: bool }
+/// One piece of the finished movie: a stretch of a clip, or two of them blending.
+struct Piece<'a> { n: usize, a: Part<'a>, b: Option<Part<'a>> }
+
+fn frames(it: &Item) -> u64 { ((it.dur * FPS as f64).round() as u64).max(1) }
+
+/// Split the list into pieces. The window counts the same way (plan in player.js), so both agree on every time.
+fn pieces(items: &[Item]) -> Vec<Piece<'_>> {
+    let n = items.len();
+    let blend = |k: usize| -> u64 { // frames that clip k shares with the one before it
+        if k == 0 || k >= n || !BLENDS.contains(&items[k].edit.join.as_str()) { return 0; }
+        let d = ((items[k].edit.join_len.clamp(0.2, 3.0) * FPS as f64).round() as u64).min(frames(&items[k]) / 2).min(frames(&items[k - 1]) / 2);
+        if d < 2 { 0 } else { d }
+    };
+    let soft = |k: usize| k == 0 || k >= n || items[k].edit.join != "cut" && blend(k) == 0;
+    let mut out = vec![];
+    for (k, it) in items.iter().enumerate() {
+        let (head, tail, len, video) = (blend(k), blend(k + 1), frames(it), it.kind != "block");
+        if head > 0 { let p = &items[k - 1]; out.push(Piece { n: k, a: Part { it: p, from: frames(p) - head, len: head, fade_in: false, fade_out: false }, b: Some(Part { it, from: 0, len: head, fade_in: false, fade_out: false }) }); }
+        if len > head + tail { out.push(Piece { n: k, a: Part { it, from: head, len: len - head - tail, fade_in: video && soft(k), fade_out: video && soft(k + 1) }, b: None }); }
+    }
+    out
+}
+
+impl Part<'_> {
+    fn secs(&self) -> f64 { self.len as f64 / FPS as f64 }
+    fn input(&self) -> Vec<String> {
+        let e = &self.it.edit;
+        args(&["-ss", &format!("{:.4}", e.start.max(0.0) + self.from as f64 / FPS as f64 * e.pace()), "-t", &format!("{:.4}", self.secs() * e.pace() + 1.0), "-i", &self.it.path])
+    }
+    /// 1080p25 picture of exactly this many frames; the last picture is held if the file runs out early.
+    fn picture(&self) -> String {
+        let e = &self.it.edit; let mut f = String::new();
+        if e.pace() != 1.0 { f += &format!("setpts=PTS/{},", e.pace()); }
+        f += "fps=25:start_time=0,";
+        f += match e.turn { 90 => "transpose=1,", 180 => "hflip,vflip,", 270 => "transpose=2,", _ => "" };
+        f += if e.fill { "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1" } else { "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1" };
+        if e.color != 1.0 { f += &format!(",eq=saturation={:.2}", e.color.clamp(0.0, 2.0)); }
+        if e.bright != 1.0 { let b = e.bright.clamp(0.2, 2.0); f += &format!(",colorchannelmixer=rr={b:.2}:gg={b:.2}:bb={b:.2}"); }
+        f += &format!(",tpad=stop_mode=clone:stop=-1,trim=end_frame={}", self.len);
+        if self.fade_in { f += ",fade=t=in:d=0.3"; }
+        if self.fade_out { f += &format!(",fade=t=out:st={:.2}:d=0.3", (self.secs() - 0.3).max(0.0)); }
+        f + ",format=yuv420p"
+    }
+    fn sound(&self) -> String {
+        let e = &self.it.edit; let mut f = "aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo".to_string();
+        let mut left = e.pace(); // atempo is only clean between half and double speed
+        while left < 0.5 { f += ",atempo=0.5"; left *= 2.0; } while left > 2.0 { f += ",atempo=2"; left /= 2.0; }
+        if left != 1.0 { f += &format!(",atempo={left}"); }
+        if e.vol != 1.0 { f += &format!(",volume={:.2}", e.vol.clamp(0.0, 2.0)); }
+        if self.fade_in { f += ",afade=t=in:d=0.3"; }
+        if self.fade_out { f += &format!(",afade=t=out:st={:.2}:d=0.3", (self.secs() - 0.3).max(0.0)); }
+        f + &format!(",apad,atrim=end_sample={}", self.len * 48000 / FPS)
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Song { pub path: String, pub dur: f64 }
@@ -43,8 +195,8 @@ pub struct Project { pub items: Vec<Item>, pub songs: Vec<Song>, pub volume: f64
 #[derive(Debug, Default)]
 pub struct Info { pub dur: f64, pub video: bool, pub audio: bool }
 
-/// Where ffmpeg, the ready title blocks and the saved title blocks live.
-pub struct Engine { pub ffmpeg: PathBuf, pub ready: PathBuf, pub data: PathBuf }
+/// Where ffmpeg and the saved title blocks live.
+pub struct Engine { pub ffmpeg: PathBuf, pub data: PathBuf }
 
 fn err<E: std::fmt::Display>(e: E) -> String { e.to_string() }
 fn name_of(p: &Path) -> String { p.file_name().unwrap_or_default().to_string_lossy().into_owned() }
@@ -54,32 +206,22 @@ fn hash(parts: impl Hash) -> String { let mut h = std::collections::hash_map::De
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     let mut all: Vec<_> = rd.flatten().collect();
-    all.sort_by_key(|e| e.file_name());
+    all.sort_by_cached_key(|e| natural(&e.file_name().to_string_lossy()));
     for e in all {
         match e.file_type() { Ok(t) if t.is_dir() => walk(&e.path(), out), Ok(t) if t.is_file() && is_video(&e.path()) => out.push(e.path()), _ => {} }
     }
 }
 
-/// "7.21.26" or "7.21.2026" anywhere in the folder part of a path.
-fn folder_day(p: &Path) -> Option<(u32, u32)> {
+/// Year, month and day from "7.21.26" or "7.21.2026" anywhere in the folder part of a path.
+fn folder_day(p: &Path) -> Option<(u32, u32, u32)> {
     p.parent()?.components().rev().find_map(|c| {
         let n: Vec<u32> = c.as_os_str().to_str()?.split('.').map(|x| x.parse().ok()).collect::<Option<_>>()?;
-        (n.len() == 3 && (n[2] == 26 || n[2] == 2026)).then(|| (n[0], n[1]))
+        (n.len() == 3).then(|| (if n[2] < 100 { 2000 + n[2] } else { n[2] }, n[0], n[1]))
     })
 }
 
 #[derive(Debug, PartialEq)]
 enum Spot { Start, Day(usize), End, Unknown }
-
-fn spot(p: &Path) -> Spot {
-    let flat: String = name_of(p).to_uppercase().chars().filter(|c| c.is_ascii_alphabetic()).collect();
-    let hits: Vec<usize> = (0..DAYS.len()).filter(|&i| flat.contains(DAYS[i].3)).collect();
-    if hits.len() == 1 { return Spot::Day(hits[0]); }
-    if !hits.is_empty() { return Spot::Unknown; }
-    if flat.contains("HIGHLIGHT") { return Spot::Start; }
-    if flat.contains("FAV") { return Spot::End; }
-    folder_day(p).and_then(|d| DAYS.iter().position(|x| (x.0, x.1) == d)).map_or(Spot::Unknown, Spot::Day)
-}
 
 impl Engine {
     fn cmd(&self) -> Command {
@@ -111,27 +253,16 @@ impl Engine {
 
     pub fn video(&self, p: &Path, sound: bool) -> Res<Option<Item>> {
         let i = self.probe(p)?;
-        Ok((i.video && i.dur > 0.0).then(|| Item { kind: "video".into(), top: String::new(), main: String::new(), path: p.to_string_lossy().into_owned(), sound: sound && i.audio, dur: i.dur }))
+        Ok((i.video && i.dur > 0.0).then(|| Item { kind: "video".into(), top: String::new(), main: String::new(), path: p.to_string_lossy().into_owned(), sound: sound && i.audio, dur: i.dur, edit: Edit::default() }))
     }
 
-    fn block_path(&self, top: &str, main: &str) -> PathBuf {
-        let safe = !format!("{top}{main}").contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
-        let ready = self.ready.join(format!("{top}_{main}.mp4"));
-        if safe && ready.exists() { ready } else { self.data.join("blocks").join(hash((top, main)) + ".mp4") }
-    }
+    fn block_path(&self, top: &str, main: &str) -> PathBuf { self.data.join("blocks").join(hash((top, main)) + ".mp4") }
 
+    /// A title block that was drawn before.
     pub fn ready_block(&self, top: &str, main: &str) -> Option<Item> {
         let p = self.block_path(top, main);
         let dur = self.probe(&p).ok().filter(|i| i.video)?.dur;
-        Some(Item { kind: "block".into(), top: top.into(), main: main.into(), path: p.to_string_lossy().into_owned(), sound: false, dur })
-    }
-
-    /// The ready-made blocks in camp order.
-    pub fn ready_blocks(&self) -> Vec<Item> {
-        let mut v: Vec<(String, String)> = (1..=5).map(|w| (String::new(), format!("WEEK {w}"))).collect();
-        v.extend(DAYS.iter().map(|d| (d.2.to_string(), d.3.to_string())));
-        v.push(("CAMP BOUNCE 2026".into(), "WE MISS YOU!".into()));
-        v.iter().filter_map(|(t, m)| self.ready_block(t, m)).collect()
+        Some(Item { path: p.to_string_lossy().into_owned(), dur, ..blank(top, main) })
     }
 
     /// A new title block from pictures drawn by the window (25 a second, JPEG).
@@ -152,68 +283,77 @@ impl Engine {
         self.ready_block(top, main).ok_or_else(|| "The title block could not be made.".into())
     }
 
-    pub fn thumb(&self, p: &Path) -> Res<PathBuf> {
+    pub fn thumb(&self, p: &Path, at: f64) -> Res<PathBuf> {
         let m = fs::metadata(p).map_err(err)?;
-        let out = self.data.join("thumbs").join(hash((p, m.len(), m.modified().ok())) + ".jpg");
+        let out = self.data.join("thumbs").join(hash((p, m.len(), m.modified().ok(), format!("{at:.1}"))) + ".jpg");
         if out.exists() { return Ok(out); }
         fs::create_dir_all(out.parent().unwrap()).map_err(err)?;
-        for at in ["1.6", "0"] {
+        for at in [format!("{at:.1}").as_str(), "0"] {
             let ok = self.cmd().args(["-y", "-v", "error", "-ss", at, "-i"]).arg(p).args(["-frames:v", "1", "-vf", "scale=320:180:force_original_aspect_ratio=increase,crop=320:180", "-q:v", "4"]).arg(&out).status().map_err(err)?.success();
             if ok && out.exists() { return Ok(out); }
         }
         Err("no picture".into())
     }
 
-    /// Finished videos in a folder, in camp order with week and day blocks, plus notes about anything unusual. Phone clips (PXL_...) are skipped.
-    pub fn arrange(&self, folder: &Path) -> Res<(Vec<Item>, Vec<String>)> {
+    /// The videos in a folder, plus notes about anything unusual. With a setup file: its order, sound and title blocks (path is empty until the window draws them). Without: by name, each with its own sound.
+    pub fn arrange(&self, folder: &Path, setup: Option<&Setup>) -> Res<(Vec<Item>, Vec<String>)> {
         let mut files = vec![];
         walk(folder, &mut files);
-        files.retain(|p| { let n = name_of(p).to_uppercase(); !n.starts_with("PXL_") && !n.starts_with("CAMP BOUNCE 2026") && !p.components().any(|c| c.as_os_str() == WORK) });
-        let (mut first, mut last, mut other, mut days) = (vec![], vec![], vec![], BTreeMap::<usize, Vec<PathBuf>>::new());
-        for p in files { match spot(&p) { Spot::Start => first.push(p), Spot::End => last.push(p), Spot::Day(d) => days.entry(d).or_default().push(p), Spot::Unknown => other.push(p) } }
-        let (mut items, mut notes, mut week, mut unread) = (vec![], vec![], 0, vec![]);
+        let made: Vec<PathBuf> = files.iter().filter_map(|p| Some(p.with_file_name(format!("{}.mp4", name_of(p).strip_suffix(PLAIN)?)))).collect(); // movies from this program
+        files.retain(|p| !made.contains(p) && !name_of(p).ends_with(PLAIN) && !p.components().any(|c| c.as_os_str() == WORK));
+        let (mut items, mut notes, mut unread) = (vec![], vec![], vec![]);
         let mut add = |items: &mut Vec<Item>, p: &PathBuf, sound| -> Res<()> { match self.video(p, sound)? { Some(v) => items.push(v), None => unread.push(name_of(p)) } Ok(()) };
-        for p in &first { add(&mut items, p, false)?; }
-        for (&d, ps) in &days {
-            let (m, day, weekday, theme, sound) = DAYS[d];
-            let w = (if m == 7 { day - 6 } else { day + 25 }) / 7 + 1;
-            if w != week { items.extend(self.ready_block("", &format!("WEEK {w}"))); week = w; }
-            items.extend(self.ready_block(weekday, theme));
-            for p in ps { add(&mut items, p, sound)?; }
-            if ps.len() > 1 { notes.push(format!("{theme} has {} videos. Remove the ones you do not want.", ps.len())); }
-        }
-        for p in &last { add(&mut items, p, true)?; }
-        if !last.is_empty() { items.extend(self.ready_block("CAMP BOUNCE 2026", "WE MISS YOU!")); }
-        for p in &other { add(&mut items, p, false)?; }
-        if !other.is_empty() { notes.push(format!("{} did not match a camp day and went to the end of the movie: {}", other.len(), other.iter().map(|p| name_of(p)).collect::<Vec<_>>().join(", "))); }
+        if let Some(s) = setup {
+            files.retain(|p| { let n = name_of(p).to_uppercase(); !s.skip.iter().chain([&s.name]).any(|x| !x.is_empty() && n.starts_with(&x.to_uppercase())) });
+            let (mut first, mut last, mut other, mut found) = (vec![], vec![], vec![], BTreeMap::<usize, Vec<PathBuf>>::new());
+            for p in files { match s.spot(&p) { Spot::Start => first.push(p), Spot::End => last.push(p), Spot::Day(d) => found.entry(d).or_default().push(p), Spot::Unknown => other.push(p) } }
+            for p in &first { add(&mut items, p, s.first.as_ref().is_some_and(|g| g.sound))?; }
+            let (days, mut week) = (s.days(), None);
+            for (&d, ps) in &found {
+                let (w, day) = days[d];
+                if week != Some(w as *const Week) { week = Some(w); if !w.title.is_empty() { items.push(blank("", &w.title)); } }
+                items.push(blank(&day.top, &day.title));
+                for p in ps { add(&mut items, p, day.sound)?; }
+                if ps.len() > 1 { notes.push(format!("{} has {} videos. Remove the ones you do not want.", day.title, ps.len())); }
+            }
+            for p in &last { add(&mut items, p, s.last.as_ref().is_some_and(|g| g.sound))?; }
+            if let Some(c) = s.closing.as_ref().filter(|_| !last.is_empty()) { items.push(blank(&c.top, &c.title)); }
+            for p in &other { add(&mut items, p, false)?; }
+            if !other.is_empty() { notes.push(format!("{} did not match a day in the setup and went to the end of the movie: {}", other.len(), other.iter().map(|p| name_of(p)).collect::<Vec<_>>().join(", "))); }
+            let miss: Vec<_> = (0..days.len()).filter(|d| !found.contains_key(d)).map(|d| days[d].1.title.as_str()).collect();
+            if !found.is_empty() && !miss.is_empty() { notes.push(format!("No video found for: {}", miss.join(", "))); }
+        } else { for p in &files { add(&mut items, p, true)?; } }
         if !unread.is_empty() { notes.push(format!("These files could not be read: {}", unread.join(", "))); }
-        let miss: Vec<_> = (0..DAYS.len()).filter(|d| !days.contains_key(d)).map(|d| DAYS[d].3).collect();
-        if !days.is_empty() && !miss.is_empty() { notes.push(format!("No video found for: {}", miss.join(", "))); }
         Ok((items, notes))
     }
 
-    /// One item as 1080p25 picture and a wav of exactly the same length. Both are reused next time if the item did not change.
-    fn segment(&self, it: &Item, work: &Path, tick: &mut dyn FnMut(f64), stop: &AtomicBool) -> Res<(PathBuf, PathBuf, f64)> {
-        let m = fs::metadata(&it.path).map_err(|_| format!("This file is not there any more: {}", it.path))?;
-        let key = hash((&it.path, m.len(), m.modified().ok()));
-        let (v, a) = (work.join(format!("{key}.mp4")), work.join(format!("{key}{}.wav", if it.sound { "s" } else { "q" })));
+    /// One piece as a picture file and a wav of exactly the same length. Both are named after everything that shaped them, so an unchanged piece is reused.
+    fn segment(&self, p: &Piece, work: &Path, tick: &mut dyn FnMut(f64), stop: &AtomicBool) -> Res<(PathBuf, PathBuf)> {
+        let parts: Vec<&Part> = std::iter::once(&p.a).chain(&p.b).collect(); let len = p.a.len;
+        let mut stamp = vec![];
+        for x in &parts { let m = fs::metadata(&x.it.path).map_err(|_| format!("This file is not there any more: {}", x.it.path))?; stamp.push((m.len(), m.modified().ok())); }
+        let look = match &p.b {
+            None => format!("[0:v:0]{}[v]", p.a.picture()),
+            Some(b) => format!("[0:v:0]{}[a];[1:v:0]{}[b];[a][b]xfade=transition={}:duration={}:offset=0,tpad=stop_mode=clone:stop=-1,trim=end_frame={len}[v]", p.a.picture(), b.picture(), b.it.edit.join, b.secs()),
+        };
+        let mut x: Vec<String> = parts.iter().flat_map(|p| p.input()).collect(); x.extend(args(&["-filter_complex", &look, "-map", "[v]"])); x.extend(args(&LOOK));
+        let v = work.join(hash((&x, &stamp)) + ".mp4");
         if !v.exists() {
-            let part = v.with_extension("part.mp4");
-            let fade = if it.kind == "block" { String::new() } else { format!(",fade=t=in:d=0.3,fade=t=out:st={:.2}:d=0.3", (it.dur - 0.3).max(0.0)) };
-            let mut x = args(&["-i", &it.path, "-map", "0:v:0", "-vf", &format!("fps=25,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1{fade}")]);
-            x.extend(args(&LOOK)); x.push(s(&part));
-            self.run(&x, tick, stop)?; fs::rename(&part, &v).map_err(err)?;
+            let part = v.with_extension("part.mp4"); x.push(s(&part));
+            self.run(&x, tick, stop)?;
+            if (self.probe(&part)?.dur - p.a.secs()).abs() > 0.05 { return Err(format!("This part of the video has no picture: {}", parts[parts.len() - 1].it.path)); }
+            fs::rename(&part, &v).map_err(err)?;
         }
-        let n = self.probe(&v)?.dur;
-        if !a.exists() {
-            let part = a.with_extension("part.wav");
-            let real = it.sound && self.probe(Path::new(&it.path))?.audio;
-            let mut x = if real { args(&["-i", &it.path]) } else { args(&["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]) };
-            let fade = if real { format!(",afade=t=in:d=0.3,afade=t=out:st={:.2}:d=0.3", (n - 0.3).max(0.0)) } else { String::new() };
-            x.extend(args(&["-map", "0:a:0", "-af", &format!("aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo{fade},apad,atrim=end_sample={}", (n * 48000.0).round() as u64), "-c:a", "pcm_s16le", &s(&part)]));
-            self.run(&x, &mut |_| {}, stop)?; fs::rename(&part, &a).map_err(err)?;
+        let (mut x, mut f, mut real) = (vec![], vec![], vec![]);
+        for (k, p) in parts.iter().enumerate() {
+            let own = p.it.sound && p.it.edit.vol > 0.0 && self.probe(Path::new(&p.it.path))?.audio; real.push(own.then_some(stamp[k]));
+            if own { x.extend(p.input()); f.push(format!("[{k}:a:0]{}", p.sound())); } else { x.extend(args(&["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])); f.push(format!("[{k}:a:0]atrim=end_sample={}", len * 48000 / FPS)); }
         }
-        Ok((v, a, n))
+        let f = if parts.len() == 1 { format!("{}[o]", f[0]) } else { let d = p.a.secs(); format!("{},afade=t=out:d={d}:curve=qsin[a];{},afade=t=in:d={d}:curve=qsin[b];[a][b]amix=inputs=2:normalize=0[o]", f[0], f[1]) };
+        x.extend(args(&["-filter_complex", &f, "-map", "[o]", "-c:a", "pcm_s16le"]));
+        let a = work.join(hash((&x, &real)) + ".wav");
+        if !a.exists() { let part = a.with_extension("part.wav"); x.push(s(&part)); self.run(&x, &mut |_| {}, stop)?; fs::rename(&part, &a).map_err(err)?; }
+        Ok((v, a))
     }
 
     /// Build the movie. The music is also saved apart from the camp sound, so it can be swapped later.
@@ -223,21 +363,22 @@ impl Engine {
         let name: String = p.name.chars().filter(|c| !c.is_control() && !"\\/:*?\"<>|".contains(*c)).collect();
         let name = name.trim().trim_end_matches('.'); let name = if name.is_empty() { "Camp movie" } else { name };
         let out = PathBuf::from(&p.folder); let work = out.join(WORK); fs::create_dir_all(&work).map_err(err)?;
-        let total: f64 = p.items.iter().map(|i| i.dur).sum();
+        let all = pieces(&p.items); let total: f64 = all.iter().map(|x| x.a.secs()).sum();
         if let Some(free) = free_space(&out) { if free < total * 5e6 { return Err(format!("Not enough space on this drive: about {:.0} GB needed, {:.0} GB free.", total * 5e-3 + 0.5, free / 1e9)); } }
         let (mut segs, mut done) = (vec![], 0.0);
-        for (k, it) in p.items.iter().enumerate() {
+        for x in &all {
+            let (k, it) = (x.n, &p.items[x.n]);
             let label = format!("{} of {}: {}", k + 1, p.items.len(), if it.kind == "block" { it.main.clone() } else { name_of(Path::new(&it.path)) });
             say(&label, 85.0 * done / total);
-            segs.push(self.segment(it, &work, &mut |t| say(&label, 85.0 * (done + t.min(it.dur)) / total), stop)?);
-            done += it.dur;
+            segs.push(self.segment(x, &work, &mut |t| say(&label, 85.0 * (done + t.min(x.a.secs())) / total), stop)?);
+            done += x.a.secs();
         }
-        let n: f64 = segs.iter().map(|x| x.2).sum();
+        let n = total;
         let list = |f: &str, it: Vec<&PathBuf>| -> Res<Vec<String>> {
             let l = work.join(f); fs::write(&l, it.iter().map(|x| format!("file '{}'\n", s(x).replace('\\', "/").replace('\'', "'\\''"))).collect::<String>()).map_err(err)?;
             Ok(args(&["-f", "concat", "-safe", "0", "-i", &s(&l)]))
         };
-        let file = |tail: &str| s(&out.join(format!("{name}{tail}"))); let (plain, music, last) = (file(" (no music).mp4"), file(" (music only).m4a"), file(".mp4"));
+        let file = |tail: &str| s(&out.join(format!("{name}{tail}"))); let (plain, music, last) = (file(PLAIN), file(" (music only).m4a"), file(".mp4"));
         let done_audio = ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"];
         let mut x = list("picture.txt", segs.iter().map(|x| &x.0).collect())?; x.extend(list("sound.txt", segs.iter().map(|x| &x.1).collect())?);
         x.extend(args(&["-map", "0:v", "-map", "1:a"])); x.extend(args(&done_audio)); x.push(plain.clone());
@@ -266,6 +407,8 @@ impl Engine {
     }
 }
 
+const PLAIN: &str = " (no music).mp4";
+fn blank(top: &str, main: &str) -> Item { Item { kind: "block".into(), top: top.into(), main: main.into(), path: String::new(), sound: false, dur: 2.0, edit: Edit::default() } }
 const LOOK: [&str; 13] = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-r", "25", "-video_track_timescale", "12800"];
 fn args(a: &[&str]) -> Vec<String> { a.iter().map(|x| x.to_string()).collect() }
 fn s(p: &Path) -> String { p.to_string_lossy().into_owned() }
@@ -290,11 +433,37 @@ mod tests {
     use super::*;
     #[test]
     fn names_go_to_the_right_place() {
-        let day = |t: &str| Spot::Day(DAYS.iter().position(|d| d.3 == t).unwrap());
+        let s = Setup::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../setups/camp-bounce-2026.json")).unwrap();
+        assert_eq!((s.days().len(), s.weeks.len()), (22, 5));
+        let day = |t: &str| Spot::Day(s.days().iter().position(|d| d.1.title == t).unwrap());
         for (p, want) in [
             (r"C:\v\freeze pop.mp4", day("FREEZEPOP")), (r"C:\v\7.6.2026\final.mp4", day("DRAWSTRING")), (r"C:\v\8.5.26\movie.mp4", day("SNAPSHOT")), (r"C:\v\High Chair v2.mp4", day("HIGHCHAIR")),
-            (r"C:\v\Highlights.mp4", Spot::Start), (r"C:\v\Favorite part of camp.mp4", Spot::End), (r"C:\v\random.mp4", Spot::Unknown), (r"C:\v\bedtime and keyboard.mp4", Spot::Unknown), (r"C:\v\7.12.26\x.mp4", Spot::Unknown),
-        ] { assert_eq!(spot(Path::new(p)), want, "{p}"); }
+            (r"C:\v\Highlights.mp4", Spot::Start), (r"C:\v\Favorite part of camp.mp4", Spot::End), (r"C:\v\random.mp4", Spot::Unknown), (r"C:\v\bedtime and keyboard.mp4", Spot::Unknown), (r"C:\v\7.12.26\x.mp4", Spot::Unknown), (r"C:\v\7.6.25\x.mp4", Spot::Unknown),
+        ] { assert_eq!(s.spot(Path::new(p)), want, "{p}"); }
+        let mut v = ["Day 10", "day 2", "Day 1b", "Day 1"]; v.sort_by_key(|x| natural(x)); assert_eq!(v, ["Day 1", "Day 1b", "day 2", "Day 10"]);
+    }
+    #[test]
+    fn wrong_setup_files_are_explained() {
+        let f = std::env::temp_dir().join(format!("cmm-setup-{}.json", std::process::id()));
+        for (text, want) in [
+            ("hello", "not a setup file"), (r#"{"name":"x","weeks":[]}"#, "no days"), (r#"{"name":"x","weeks":[{"days":[{"title":"A","sond":true}]}]}"#, "sond"),
+            (r#"{"name":"x","weeks":[{"days":[{"title":"A","date":"7/6/27"}]}]}"#, "7/6/27"), (r#"{"name":"x","weeks":[{"days":[{"title":" "}]}]}"#, "no title"),
+        ] { fs::write(&f, text).unwrap(); let e = Setup::read(&f).unwrap_err(); assert!(e.contains(want), "{text}: {e}"); }
+        fs::write(&f, "\u{feff}{\"name\":\"Camp 2027\",\"weeks\":[{\"days\":[{\"title\":\"pool day\"}]}]}").unwrap();
+        let s = Setup::read(&f).unwrap(); assert_eq!(s.spot(Path::new("Pool Day.mp4")), Spot::Day(0)); fs::remove_file(&f).unwrap();
+    }
+    #[test]
+    fn list_becomes_pieces() {
+        let clip = |kind: &str, dur: f64, join: &str| Item { kind: kind.into(), top: String::new(), main: String::new(), path: "x".into(), sound: true, dur, edit: Edit { join: join.into(), ..Edit::default() } };
+        let see = |v: &[Item]| pieces(v).iter().map(|p| (p.n, p.a.from, p.a.len, p.a.fade_in, p.a.fade_out, p.b.is_some())).collect::<Vec<_>>();
+        assert_eq!(see(&[clip("block", 2.0, ""), clip("video", 4.0, ""), clip("video", 4.0, "cut")]), [(0, 0, 50, false, false, false), (1, 0, 100, true, false, false), (2, 0, 100, false, true, false)]);
+        // a one second blend is taken from the end of one clip and the start of the next
+        assert_eq!(see(&[clip("video", 4.0, "fade"), clip("video", 4.0, "fade")]), [(0, 0, 75, true, false, false), (1, 75, 25, false, false, true), (1, 25, 75, false, true, false)]);
+        // short clips blend for at most half their length, and a clip that is all blend has no middle
+        assert_eq!(see(&[clip("video", 4.0, ""), clip("video", 0.4, "fade"), clip("video", 4.0, "fade")]), [(0, 0, 95, true, false, false), (1, 95, 5, false, false, true), (2, 5, 5, false, false, true), (2, 5, 95, false, true, false)]);
+        // unknown names act like the usual fade; lists saved before detailed mode still open
+        assert!(see(&[clip("video", 1.0, ""), clip("video", 1.0, "x;y")])[1].3);
+        let old: Item = serde_json::from_str(r#"{"kind":"video","path":"a","dur":3.0}"#).unwrap(); assert!(old.edit.is_plain() && !serde_json::to_string(&old).unwrap().contains("edit"));
     }
     #[test]
     fn reads_what_ffmpeg_says() {

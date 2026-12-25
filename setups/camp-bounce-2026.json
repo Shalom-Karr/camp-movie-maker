@@ -1,0 +1,41 @@
+{
+  "name": "Camp Bounce 2026",
+  "skip": ["PXL_"],
+  "first": { "match": ["highlight"] },
+  "weeks": [
+    { "title": "WEEK 1", "days": [
+      {"date": "2026-07-06", "top": "MONDAY", "title": "DRAWSTRING"},
+      {"date": "2026-07-07", "top": "TUESDAY", "title": "HIGHCHAIR"},
+      {"date": "2026-07-08", "top": "WEDNESDAY", "title": "STARFRUIT"},
+      {"date": "2026-07-09", "top": "THURSDAY", "title": "BUTTERFLY"},
+      {"date": "2026-07-10", "top": "FRIDAY", "title": "FISHBOWL"}
+    ] },
+    { "title": "WEEK 2", "days": [
+      {"date": "2026-07-13", "top": "MONDAY", "title": "BEDTIME"},
+      {"date": "2026-07-14", "top": "TUESDAY", "title": "FLAGPOLE"},
+      {"date": "2026-07-15", "top": "WEDNESDAY", "title": "QUICKSAND"},
+      {"date": "2026-07-16", "top": "THURSDAY", "title": "KEYBOARD"},
+      {"date": "2026-07-17", "top": "FRIDAY", "title": "FREEZEPOP", "sound": true}
+    ] },
+    { "title": "WEEK 3", "days": [
+      {"date": "2026-07-20", "top": "MONDAY", "title": "FUNFAIR"},
+      {"date": "2026-07-21", "top": "TUESDAY", "title": "WATERCOLOR", "sound": true},
+      {"date": "2026-07-22", "top": "WEDNESDAY", "title": "CHAMPIONSHIP", "sound": true},
+      {"date": "2026-07-24", "top": "FRIDAY", "title": "FRIENDSHIP"}
+    ] },
+    { "title": "WEEK 4", "days": [
+      {"date": "2026-07-27", "top": "MONDAY", "title": "BIRTHDAY", "sound": true},
+      {"date": "2026-07-28", "top": "TUESDAY", "title": "CHECKOUT"},
+      {"date": "2026-07-29", "top": "WEDNESDAY", "title": "OVERNIGHT"},
+      {"date": "2026-07-30", "top": "THURSDAY", "title": "SEARCHLIGHT"},
+      {"date": "2026-07-31", "top": "FRIDAY", "title": "CANDLESTICK"}
+    ] },
+    { "title": "WEEK 5", "days": [
+      {"date": "2026-08-03", "top": "MONDAY", "title": "WATERCOURSE"},
+      {"date": "2026-08-04", "top": "TUESDAY", "title": "MILKSHAKE", "sound": true},
+      {"date": "2026-08-05", "top": "WEDNESDAY", "title": "SNAPSHOT", "sound": true}
+    ] }
+  ],
+  "last": { "match": ["fav"], "sound": true },
+  "closing": { "top": "CAMP BOUNCE 2026", "title": "WE MISS YOU!" }
+}

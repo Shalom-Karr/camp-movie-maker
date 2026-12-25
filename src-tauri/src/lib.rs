@@ -1,7 +1,7 @@
 pub mod engine;
 pub mod store;
 use base64::Engine as _;
-use engine::{Engine, Item, Project, Song};
+use engine::{Engine, Item, Project, Setup, Song};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use store::{Cache, Store, Version};
@@ -16,11 +16,14 @@ async fn work<T: Send + 'static>(app: &State<'_, App>, f: impl FnOnce(&Engine) -
 }
 
 #[tauri::command]
-async fn load_folder(app: State<'_, App>, folder: PathBuf) -> Result<(Vec<Item>, Vec<String>), String> { work(&app, move |e| e.arrange(&folder)).await }
+async fn load_folder(app: State<'_, App>, folder: PathBuf, setup: Option<Setup>) -> Result<(Vec<Item>, Vec<String>), String> { work(&app, move |e| e.arrange(&folder, setup.as_ref())).await }
 
 #[tauri::command]
-async fn read_videos(app: State<'_, App>, paths: Vec<PathBuf>) -> Result<Vec<Item>, String> {
-    work(&app, move |e| Ok(paths.iter().map(|p| e.video(p, false)).collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect())).await
+fn read_setup(path: PathBuf) -> Result<Setup, String> { Setup::read(&path) }
+
+#[tauri::command]
+async fn read_videos(app: State<'_, App>, paths: Vec<PathBuf>, sound: bool) -> Result<Vec<Item>, String> {
+    work(&app, move |e| Ok(paths.iter().map(|p| e.video(p, sound)).collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect())).await
 }
 
 #[tauri::command]
@@ -31,9 +34,6 @@ async fn read_songs(app: State<'_, App>, paths: Vec<PathBuf>) -> Result<Vec<Song
         Ok(out)
     }).await
 }
-
-#[tauri::command]
-async fn ready_blocks(app: State<'_, App>) -> Result<Vec<Item>, String> { work(&app, |e| Ok(e.ready_blocks())).await }
 
 #[tauri::command]
 async fn find_block(app: State<'_, App>, top: String, main: String) -> Result<Option<Item>, String> { work(&app, move |e| Ok(e.ready_block(&top, &main))).await }
@@ -47,7 +47,7 @@ async fn new_block(app: State<'_, App>, top: String, main: String, frames: Vec<S
 }
 
 #[tauri::command]
-async fn thumb(app: State<'_, App>, path: PathBuf) -> Result<PathBuf, String> { work(&app, move |e| e.thumb(&path)).await }
+async fn thumb(app: State<'_, App>, path: PathBuf, at: f64) -> Result<PathBuf, String> { work(&app, move |e| e.thumb(&path, at)).await }
 
 #[tauri::command]
 async fn make_movie(handle: AppHandle, app: State<'_, App>, project: Project) -> Result<PathBuf, String> {
@@ -125,11 +125,11 @@ pub fn run() {
             let data = std::env::var_os("CAMP_MOVIE_DATA").map_or_else(|| app.path().app_local_data_dir(), |d| Ok(d.into()))?; // the window test keeps its list apart from yours
             std::fs::create_dir_all(&data)?;
             let plain = |p: PathBuf| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\").to_string()); // ffmpeg lists and web links do not like \\?\ paths
-            app.manage(App { store: Store { data: plain(data.clone()) }, engine: Arc::new(Engine { ffmpeg: plain(res.join("ffmpeg.exe")), ready: plain(res.join("blocks")), data: plain(data) }), stop: Default::default(), busy: Default::default() });
+            app.manage(App { store: Store { data: plain(data.clone()) }, engine: Arc::new(Engine { ffmpeg: plain(res.join("ffmpeg.exe")), data: plain(data) }), stop: Default::default(), busy: Default::default() });
             Ok(())
         })
         .on_window_event(|w, e| if let tauri::WindowEvent::Destroyed = e { w.state::<App>().stop.store(true, Ordering::SeqCst); })
-        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, ready_blocks, find_block, new_block, thumb, make_movie, stop_movie, load_project, save_project, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
+        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, thumb, make_movie, stop_movie, load_project, save_project, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
         .run(tauri::generate_context!())
         .expect("the window could not open");
 }

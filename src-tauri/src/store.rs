@@ -51,7 +51,7 @@ impl Store {
         if last.as_ref().map_or(empty, |(_, v)| ["items", "songs", "volume"].iter().all(|k| v["project"][k] == project[k])) { return Ok(()); }
         fs::create_dir_all(self.history()).map_err(err)?;
         write(&self.file(now.max(ids.first().map_or(0, |i| i + 1))), &json!({ "label": label, "project": project }))?;
-        if let Some((id, v)) = last { if ["Moved", "Sound", "Music volume"].contains(&label) && v["label"] == label && now.saturating_sub(id) < TOGETHER_MS { let _ = fs::remove_file(self.file(id)); } }
+        if let Some((id, v)) = last { if ["Moved", "Sound", "Music volume", "Cut a clip", "Made a clip shorter or longer", "Speed", "Clip volume", "Picture", "Transition"].contains(&label) && v["label"] == label && now.saturating_sub(id) < TOGETHER_MS { let _ = fs::remove_file(self.file(id)); } }
         for id in self.ids().into_iter().skip(KEEP) { let _ = fs::remove_file(self.file(id)); }
         Ok(())
     }

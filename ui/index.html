@@ -25,10 +25,19 @@
   <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="m5.500 13 2-8h9l2 8M7 16.500h5M17 16.500h.01"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.500 10h7M8.500 14h7"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.500"/><circle cx="6" cy="17" r="2.500"/><path d="M8 8.500 20 17M8 15.500 20 7"/></symbol>
+  <symbol id="i-before" viewBox="0 0 24 24"><path d="M14 4v16M18 7h3v10h-3M4 9l5 6M9 9l-5 6"/></symbol>
+  <symbol id="i-after" viewBox="0 0 24 24"><path d="M10 4v16M6 7H3v10h3M15 9l5 6M20 9l-5 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="i-blend" viewBox="0 0 24 24"><path d="M4 5v14l8-7zM20 5v14l-8-7z"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-3-5.700M17 2.500v4.500h-4.500"/></symbol>
+  <symbol id="i-fill" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 12h10M9 9.500 6.500 12 9 14.500M15 9.500l2.500 2.500-2.500 2.500"/></symbol>
 </svg>
 
 <header>
-  <b class="brand"><svg><use href="#i-film"/></svg>Camp Movie Maker</b>
+  <b class="brand"><svg><use href="#i-film"/></svg><span>Camp Movie Maker</span></b>
+  <span class="modes" role="group" aria-label="How much to show"><button id="simpleMode" title="Put videos in order, add title blocks and music">Simple</button><button id="detailedMode" title="Also cut clips, add transitions and change many at once">Detailed</button></span>
   <button id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
   <button id="redo"><svg><use href="#i-redo"/></svg>Redo</button>
   <button id="history"><svg><use href="#i-clock"/></svg>Version history</button>
@@ -42,11 +51,12 @@
     <nav role="tablist">
       <button role="tab" data-tab="videos"><svg><use href="#i-video"/></svg>Videos</button>
       <button role="tab" data-tab="blocks"><svg><use href="#i-text"/></svg>Title blocks</button>
+      <button role="tab" data-tab="joins"><svg><use href="#i-blend"/></svg>Transitions</button>
       <button role="tab" data-tab="music"><svg><use href="#i-music"/></svg>Music</button>
     </nav>
     <div class="pane" id="videos">
       <div class="row"><button id="folder"><svg><use href="#i-folder"/></svg>Pick the videos folder</button><button id="addVideos"><svg><use href="#i-plus"/></svg>Add videos</button></div>
-      <p class="dim">Picking a folder puts the days in camp order, with week and day blocks between them.</p>
+      <p class="dim" id="setupLine"></p><div class="row"><button id="setup"><svg><use href="#i-list"/></svg>Use a setup file</button><button id="noSetup" hidden>Stop using it</button></div>
       <div class="grid" id="videoGrid"></div>
     </div>
     <div class="pane" id="blocks">
@@ -56,25 +66,40 @@
         <label>Big words<input id="big" maxlength="30" autocomplete="off" required></label>
         <button class="green"><svg><use href="#i-plus"/></svg>Add to the movie</button></div>
       </form>
-      <h2>Ready-made blocks</h2><div class="grid" id="blockGrid"></div>
+      <h2 id="blockHead">From the setup file</h2><div class="grid" id="blockGrid"></div>
+    </div>
+    <div class="pane" id="joins">
+      <p id="joinFor"></p><label class="row dim">Length<select id="joinLen"><option value="0.5">Half a second</option><option value="1">1 second</option><option value="1.5">1.5 seconds</option><option value="2">2 seconds</option><option value="3">3 seconds</option></select></label>
+      <div class="grid" id="joinGrid"></div>
     </div>
     <div class="pane" id="music">
       <div class="row"><button id="addSongs"><svg><use href="#i-plus"/></svg>Add songs</button><label class="vol">Music volume<input type="range" id="volume" min="0" max="100"></label></div>
-      <p class="dim">Songs play in this order and start over until the movie ends. The music gets quiet by itself where a day has its own sound.</p>
+      <p class="dim">Songs play in this order and start over until the movie ends. The music gets quiet by itself where a video has its own sound.</p>
       <div id="songList"></div>
     </div>
   </section>
   <section id="player">
-    <div id="stage"><video id="video" preload="auto"></video><p id="stageNote"></p></div>
+    <div id="stage"><div id="frame"><div><video id="video" preload="auto"></video></div><div><video id="video2" preload="auto"></video></div></div><p id="stageNote"></p></div>
     <input type="range" id="seek" min="0" max="1000" value="0" step="0.1" aria-label="Place in the movie">
     <div class="controls"><span id="now" class="dim"></span><button id="prev"><svg><use href="#i-prev"/></svg>Back</button><button id="play" class="green"><svg><use href="#i-play"/></svg><span>Play</span></button><button id="next"><svg><use href="#i-next"/></svg>Next</button><span id="clock"></span></div>
   </section>
+  <fieldset id="propsBox"><h2 id="chosen"></h2>
+    <label>Volume <output id="vol_"></output><input type="range" id="vol" min="0" max="200" step="5"></label><small class="dim" id="volNote"></small>
+    <label>Speed<select id="speed"><option value="0.25">Very slow (quarter)</option><option value="0.5">Slow (half)</option><option value="0.75">A little slower</option><option value="1">Normal</option><option value="1.25">A little faster</option><option value="1.5">Faster (1.5x)</option><option value="2">Twice as fast</option><option value="4">4 times as fast</option><option value="8">8 times as fast</option></select></label>
+    <label>Brightness <output id="bright_"></output><input type="range" id="bright" min="20" max="200" step="5"></label>
+    <label>Color <output id="color_"></output><input type="range" id="color" min="0" max="200" step="5"></label>
+    <button id="turn"><svg><use href="#i-turn"/></svg>Turn sideways</button><button id="fill"></button>
+    <label>Transition before it<button id="begins"><svg><use href="#i-blend"/></svg><span></span></button></label>
+    <button id="reset"><svg><use href="#i-undo"/></svg>Back to normal</button>
+  </fieldset>
 </main>
 
 <section id="timeline">
   <div class="tools">
-    <button id="left"><svg><use href="#i-left"/></svg>Move earlier</button><button id="right"><svg><use href="#i-right"/></svg>Move later</button>
+    <button id="cut" class="more" title="Key: S"><svg><use href="#i-cut"/></svg>Cut at the line</button><button id="before" class="more" title="Remove the part of this clip before the white line"><svg><use href="#i-before"/></svg>Remove before</button><button id="after" class="more" title="Remove the part of this clip after the white line"><svg><use href="#i-after"/></svg>Remove after</button>
+    <button id="left" class="less"><svg><use href="#i-left"/></svg>Move earlier</button><button id="right" class="less"><svg><use href="#i-right"/></svg>Move later</button>
     <button id="sound"><svg><use href="#i-sound"/></svg><span>Turn sound on</span></button><button id="edit"><svg><use href="#i-pencil"/></svg>Change words</button><button id="remove"><svg><use href="#i-trash"/></svg>Remove</button>
+    <button id="all" class="more" title="Key: Ctrl+A. You can also hold Ctrl and click clips, or use their little boxes."><svg><use href="#i-check"/></svg>Choose all</button><label class="more dim row">Zoom<input type="range" id="zoom" min="0" max="100" step="0.5"></label>
     <span id="total"></span>
   </div>
   <div id="track"></div>
@@ -97,5 +122,5 @@
   <div class="row end"><button type="button" class="shut">Cancel</button><button id="spaceGo" class="red" disabled><svg><use href="#i-trash"/></svg>Clear it</button></div></form></dialog>
 <dialog id="msg"><h1></h1><div></div><div class="row end"><button class="no">Cancel</button><button class="yes green">OK</button></div></dialog>
 <div id="busy" hidden>Looking at the videos...</div>
-<script src="block.js"></script><script src="app.js"></script>
+<script src="block.js"></script><script src="app.js"></script><script src="player.js"></script><script src="detail.js"></script>
 </body></html>

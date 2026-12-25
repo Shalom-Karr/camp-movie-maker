@@ -6,16 +6,48 @@ A small Windows program that joins finished day videos into one long movie: put 
 
 ## Using it
 
-1. **Pick the videos folder.** Days go in camp order with week and day blocks between them. A video is matched by the day's theme word in its file name, or by a `7.21.26` style folder. A file with "highlights" in its name goes first and one with "favorite" goes last. Phone clips (`PXL_...`) are skipped.
-2. Drag the pictures at the bottom to change the order. Press **Play** to watch the whole thing first, music included.
-3. **Title blocks** has ready-made blocks and lets you type your own. **Music** holds the songs.
-4. **Make the movie.** It saves `Name.mp4`, `Name (no music).mp4` and `Name (music only).m4a`. Changing only the music or the order later is quick, because finished parts are kept in `working files`.
+1. **Use a setup file** if you have one for your camp (see below). Without one, videos go in order by file name and keep their own sound.
+2. **Pick the videos folder.**
+3. Drag the pictures at the bottom to change the order. Press **Play** to watch the whole thing first, music included.
+4. **Title blocks** lets you type your own and offers the ones from the setup file. **Music** holds the songs.
+5. **Make the movie.** It saves `Name.mp4`, `Name (no music).mp4` and `Name (music only).m4a`. Changing only the music or the order later is quick, because finished parts are kept in `working files`.
+
+### Simple and Detailed
+
+The switch is at the top. **Simple** has the steps above. **Detailed** adds a timeline drawn to scale:
+
+- **Cut at the line** (S), **Remove before**, **Remove after**, or drag the green edges of a clip. Arrow keys move the line one picture, with Shift one second. The video files are never changed.
+- Choose many clips with their little boxes, Ctrl or Shift and click, or **Choose all**, then turn their sound off, remove, drag or change them together.
+- Volume, speed, brightness, color, turn sideways, fill the screen.
+- **Transitions**: blend, through black or white, slide, wipe, circle, zoom. A transition overlaps two clips, so the movie gets that much shorter.
+
+Going back to Simple keeps everything done in Detailed.
+
+### Setup files
+
+A setup file is JSON that describes one camp: the order, title blocks and which days keep their sound. No camp is built into the program. [setups/camp-bounce-2026.json](setups/camp-bounce-2026.json) is a complete one to copy for the next year.
+
+```json
+{
+  "name": "Camp Bounce 2027",
+  "skip": ["PXL_"],
+  "first": { "match": ["highlight"] },
+  "weeks": [
+    { "title": "WEEK 1", "days": [
+      { "date": "2027-07-05", "top": "MONDAY", "title": "POOL DAY", "sound": true },
+      { "title": "HIKE", "match": ["hike", "mountain"] }
+    ] }
+  ],
+  "last": { "match": ["fav"], "sound": true },
+  "closing": { "top": "CAMP BOUNCE 2027", "title": "WE MISS YOU!" }
+}
+```
+
+Only `name`, `weeks`, `days` and each day's `title` are needed. A video belongs to a day when its file name has one of the `match` words (the title if there are none; spaces and capitals do not matter), or when it is in a folder named by date, like `7.5.27`. `first` and `last` go to the start and end. `skip` leaves out files whose names begin that way. Videos that match nothing go to the end, with a note. Weeks and days without a video get no title block.
 
 **Version history** lists every change with its time. **Go back to this** brings the list back to that moment, and Undo reverses it. The newest 400 versions are kept.
 
 **Free up space** shows how much the leftover parts take and deletes them after you type CLEAR. It never touches videos, songs, finished movies or the version history.
-
-Days that keep their own sound: Freezepop, Watercolor, Championship, Birthday, Milkshake, Snapshot, and the favorites. All others start silent; **Turn sound on** changes that.
 
 ## Building
 
@@ -28,10 +60,10 @@ npx @tauri-apps/cli@2 build              # installer in target/release/bundle/ns
 python ../scripts/test-window.py         # clicks through the real window (needs: pip install playwright)
 ```
 
-- `src-tauri/src/engine.rs`: camp order, title blocks, ffmpeg steps. The camp's days are the `DAYS` table at the top.
+- `src-tauri/src/engine.rs`: setup files, order, cuts and transitions, ffmpeg steps.
 - `src-tauri/src/store.rs`: the saved list, version history and clearing leftovers.
 - `src-tauri/src/lib.rs`: the commands the window calls.
-- `ui/`: the window. `ui/block.js` draws title blocks.
+- `ui/`: the window. `block.js` draws title blocks, `player.js` plays the list, `detail.js` is detailed mode. `measure` in `player.js` and `pieces` in `engine.rs` must count time the same way.
 
 Pushing a `v*` tag tests, builds and publishes a release.
 
