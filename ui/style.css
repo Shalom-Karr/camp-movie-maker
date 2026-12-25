@@ -31,11 +31,12 @@ nav { display: flex; border-bottom: 1px solid var(--line); } nav button { flex: 
 #timeline { background: var(--panel); border-top: 1px solid var(--line); padding: 8px 12px 10px; min-width: 0; }
 .tools { display: flex; gap: 6px; align-items: center; } .tools button { padding: 6px 11px; } #total { margin-left: auto; color: var(--dim); }
 #track { display: flex; gap: 6px; overflow-x: auto; padding: 10px 2px 8px; height: 150px; align-items: stretch; }
-.tile { flex: 0 0 158px; border: 2px solid var(--line); border-radius: 9px; background: var(--raise); overflow: hidden; cursor: grab; position: relative; padding: 0; display: block; text-align: left; } .tile .pic { aspect-ratio: auto; height: 92px; } .tile.block { flex-basis: 118px; border-color: #7a6c22; }
+.tile { flex: 0 0 158px; border: 2px solid var(--line); border-radius: 9px; background: var(--raise); overflow: hidden; cursor: grab; position: relative; padding: 0; display: block; text-align: left; } .tile .pic { aspect-ratio: auto; height: 92px; } .tile.block { border-color: #7a6c22; }
 .tile.sel { border-color: var(--hi); box-shadow: 0 0 0 1px var(--hi); } .tile.drag { opacity: .35; }
 .tile .tag { position: absolute; left: 5px; top: 5px; display: flex; gap: 4px; align-items: center; background: #000b; border-radius: 5px; padding: 1px 6px; font-size: 12px; z-index: 1; } .tile .tag svg { width: 14px; height: 14px; }
 .tile i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--hi); width: 0; }
-#track.drop .tile.before::before, #track.after::after { content: ""; } .tile.before { margin-left: 26px; } .tile.before { box-shadow: -14px 0 0 -10px var(--gold), -16px 0 0 -10px var(--gold); } #track.after { box-shadow: inset -5px 0 0 var(--gold); }
+.tile.before { border-left: 7px solid var(--gold); } #track.after .tile:last-child { border-right: 7px solid var(--gold); }
+.ghost { position: fixed !important; left: 0; top: 0; width: 150px !important; z-index: 20; opacity: .85; pointer-events: none; }
 #track .empty { margin: auto; color: var(--dim); }
 #musicRow { display: flex; gap: 6px; height: 30px; overflow: hidden; } #musicRow button { flex: 0 1 auto; min-width: 0; padding: 3px 12px; font-size: 13px; background: #253d36; border-color: #2f5b4b; } #musicRow button span { overflow: hidden; text-overflow: ellipsis; }
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 22px; width: min(540px, 92vw); } dialog::backdrop { background: #000a; }

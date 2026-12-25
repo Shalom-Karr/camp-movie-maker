@@ -65,28 +65,41 @@ function drawTrack() {
   if (!S.items.length) t.append(el('div', 'empty', 'Your movie shows up here, in order from left to right.'));
   S.items.forEach((i, n) => {
     const b = el('button', `tile ${i.kind}${n === sel ? ' sel' : ''}`, `<span class="tag"></span><span class="pic"><time>${clock(i.dur)}</time></span><span class="name"></span><i></i>`);
-    b.querySelector('.tag').innerHTML = i.kind === 'block' ? icon('text') + (n + 1) : icon(i.sound ? 'sound' : 'quiet') + (n + 1); b.querySelector('.name').textContent = b.title = title(i); b.draggable = true;
-    picture(b.querySelector('.pic'), i.path);
+    b.querySelector('.tag').innerHTML = i.kind === 'block' ? icon('text') + (n + 1) : icon(i.sound ? 'sound' : 'quiet') + (n + 1); b.querySelector('.name').textContent = b.title = title(i);
+    grab(b, { from: n }); picture(b.querySelector('.pic'), i.path);
     b.onclick = () => { stopPlay(); sel = n; show(n); t.querySelectorAll('.tile').forEach((e, k) => e.classList.toggle('sel', k === n)); buttons(); };
     b.ondblclick = () => i.kind === 'block' && editBlock();
-    b.ondragstart = e => { e.dataTransfer.setData('text/plain', 'x'); e.dataTransfer.effectAllowed = 'copyMove'; dragged = { from: n }; b.classList.add('drag'); };
-    b.ondragend = () => { dragged = null; b.classList.remove('drag'); mark(-1); };
     t.append(b);
   });
   t.scrollLeft = x; t.children[sel]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
-let dragged = null;
+// dragging: press on a picture, move, let go over the movie row
+let press = null, held = null, ghost, mouse, crawl, justDropped = false;
+function grab(e, what) { e.onpointerdown = d => { if (!d.button) press = { x: d.clientX, y: d.clientY, e, what }; }; }
 const place = x => { const k = [...$('track').querySelectorAll('.tile')].findIndex(e => { const r = e.getBoundingClientRect(); return x < r.left + r.width / 2; }); return k < 0 ? S.items.length : k; };
+const over = () => mouse.y > $('track').getBoundingClientRect().top - 40;
 function mark(n) { $('track').querySelectorAll('.tile').forEach((e, k) => e.classList.toggle('before', k === n)); $('track').classList.toggle('after', n === S.items.length && n > 0); }
-$('track').ondragover = e => { if (!dragged) return; e.preventDefault(); const r = $('track').getBoundingClientRect(); if (e.clientX < r.left + 70) $('track').scrollLeft -= 22; if (e.clientX > r.right - 70) $('track').scrollLeft += 22; mark(place(e.clientX)); };
-$('track').ondragleave = e => { if (!$('track').contains(e.relatedTarget)) mark(-1); };
-$('track').ondrop = e => { if (!dragged) return; e.preventDefault(); const n = place(e.clientX), d = dragged; dragged = null; mark(-1); if (d.item) insert([d.item], n); else move(d.from, n > d.from ? n - 1 : n); };
+function letGo(drop) {
+  press = null; if (!held) return; const d = held, n = drop && over() ? place(mouse.x) : -1;
+  held = null; clearInterval(crawl); ghost.remove(); mark(-1); document.querySelectorAll('.drag').forEach(e => e.classList.remove('drag')); justDropped = true; setTimeout(() => justDropped = false);
+  if (n >= 0) d.item ? insert([d.item], n) : move(d.from, n > d.from ? n - 1 : n);
+}
+addEventListener('pointermove', e => {
+  if (!press) return; if (!e.buttons) return letGo(false); mouse = { x: e.clientX, y: e.clientY };
+  if (!held) {
+    if (Math.hypot(mouse.x - press.x, mouse.y - press.y) < 7) return;
+    held = press.what; ghost = press.e.cloneNode(true); ghost.classList.add('ghost'); document.body.append(ghost); press.e.classList.add('drag');
+    crawl = setInterval(() => { const t = $('track'), r = t.getBoundingClientRect(); if (!over()) return; if (mouse.x < r.left + 70) t.scrollLeft -= 16; if (mouse.x > r.right - 70) t.scrollLeft += 16; mark(place(mouse.x)); }, 30);
+  }
+  ghost.style.transform = `translate(${mouse.x + 10}px, ${mouse.y + 10}px)`; mark(over() ? place(mouse.x) : -1);
+});
+addEventListener('pointerup', () => letGo(true)); addEventListener('pointercancel', () => letGo(false));
+addEventListener('click', e => { if (justDropped) { e.stopPropagation(); e.preventDefault(); } }, true);
 $('track').onwheel = e => { if (!e.deltaX) { $('track').scrollLeft += e.deltaY; e.preventDefault(); } };
 function card(i) {
   const used = i.kind === 'video' && S.items.some(x => x.path === i.path), c = el('button', 'card' + (used ? ' in' : ''), `<span class="add">${used ? '✓ In the movie' : '+ Add'}</span><span class="pic"><time>${clock(i.dur)}</time></span><span class="name"></span>`);
-  c.querySelector('.name').textContent = c.title = title(i); c.draggable = true; picture(c.querySelector('.pic'), i.path);
+  c.querySelector('.name').textContent = c.title = title(i); grab(c, { item: i }); picture(c.querySelector('.pic'), i.path);
   c.onclick = () => used ? pick(S.items.findIndex(x => x.path === i.path)) : insert([i]);
-  c.ondragstart = e => { e.dataTransfer.setData('text/plain', 'x'); dragged = { item: i }; }; c.ondragend = () => { dragged = null; mark(-1); };
   return c;
 }
 function drawLibrary() { $('videoGrid').replaceChildren(...S.media.map(card)); $('blockGrid').replaceChildren(...ready.map(card)); }
@@ -103,7 +116,7 @@ function tab(n) { document.querySelectorAll('nav button').forEach(b => b.setAttr
 function pick(n) { stopPlay(); sel = Math.max(0, Math.min(n, S.items.length - 1)); draw(); }
 
 // ---- watching it before it is made
-let shown = '';
+let shown = null;
 const same = () => shown === (S.items[at] ? S.items[at].path + S.items[at].sound : '');
 function show(n, from = 0) {
   at = n; const i = S.items[n]; shown = i ? i.path + i.sound : ''; const note = $('stageNote');

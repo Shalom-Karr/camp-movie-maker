@@ -101,7 +101,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let res = app.path().resource_dir()?.join("resources");
-            let data = app.path().app_local_data_dir()?;
+            let data = std::env::var_os("CAMP_MOVIE_DATA").map_or_else(|| app.path().app_local_data_dir(), |d| Ok(d.into()))?; // the window test keeps its list apart from yours
             std::fs::create_dir_all(&data)?;
             let plain = |p: PathBuf| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\").to_string()); // ffmpeg lists and web links do not like \\?\ paths
             app.manage(App { engine: Arc::new(Engine { ffmpeg: plain(res.join("ffmpeg.exe")), ready: plain(res.join("blocks")), data: plain(data) }), stop: Default::default(), busy: Default::default() });
