@@ -101,6 +101,10 @@ fn started_with() -> Option<PathBuf> { skvid_in(std::env::args(), &std::env::cur
 fn skvid_in(args: impl IntoIterator<Item = String>, cwd: &Path) -> Option<PathBuf> { args.into_iter().skip(1).map(|a| cwd.join(a)).find(|p| is_skvid(p) && p.is_file()) }
 fn is_skvid(p: &Path) -> bool { p.extension().is_some_and(|e| e.eq_ignore_ascii_case("skvid")) }
 
+/// The window test does not look for updates.
+#[tauri::command]
+fn looks_for_updates() -> bool { std::env::var_os("CAMP_MOVIE_DATA").is_none() }
+
 #[tauri::command]
 fn show_autosaves(app: State<'_, App>) -> Result<(), String> {
     std::fs::create_dir_all(&app.store.autosaves).and_then(|_| std::process::Command::new("explorer.exe").arg(&app.store.autosaves).spawn()).map(|_| ()).map_err(|e| e.to_string())
@@ -156,8 +160,12 @@ pub fn run() {
     }
     b
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let res = app.path().resource_dir()?.join("resources");
+            if let (Some(_), Some(w)) = (&test, app.get_webview_window("main")) { // tests run beside the screen, so nobody's mouse gets in the way
+                w.set_skip_taskbar(true)?; w.unmaximize()?; w.set_size(tauri::PhysicalSize::new(1600, 900))?; w.set_position(tauri::PhysicalPosition::new(-20000, 0))?;
+            }
             let autosaves = match &test { Some(t) => t.clone(), None => app.path().document_dir()?.join("Camp Movie Maker") }.join("Auto saves");
             let data = test.map_or_else(|| app.path().app_local_data_dir(), Ok)?;
             std::fs::create_dir_all(&data)?;
@@ -166,7 +174,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| if let tauri::WindowEvent::Destroyed = e { w.state::<App>().stop.store(true, Ordering::SeqCst); })
-        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, title_image, thumb, make_movie, stop_movie, load_project, save_project, save_file, open_file, started_with, show_autosaves, find_files, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
+        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, title_image, thumb, make_movie, stop_movie, load_project, save_project, save_file, open_file, started_with, looks_for_updates, show_autosaves, find_files, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
         .run(tauri::generate_context!())
         .expect("the window could not open");
 }

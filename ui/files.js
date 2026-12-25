@@ -23,10 +23,29 @@ async function openFile(path) {
 }
 const pickFile = async () => { const f = await dlg({ title: 'Open a movie', filters: [{ name: 'Camp Movie Maker movie', extensions: ['skvid'] }] }); if (f) openFile(f); };
 async function newMovie() { if (!await safe('Save this movie before starting a new one?')) return; stopPlay(); label = 'Started a new movie'; Object.assign(S, { items: [], media: [], songs: [], file: '', savedAs: 0, from: '', name: S.setup?.name || 'My movie' }); back = []; ahead = []; sel = 0; picked = new Set([0]); measure(); show(0); draw(); }
-$('file').onclick = () => { const r = $('file').getBoundingClientRect(), none = !S.items.length; menu(r.left, r.bottom + 4, [['folder', 'Open a movie (.skvid)', pickFile, false, 'Ctrl+O'], ['disk', 'Save', save, none, 'Ctrl+S'], ['disk', 'Save as another file', saveAs, none], ['plus', 'Start a new movie', newMovie, none], null, ['clock', 'Version history', () => $('history').click()], ['folder', 'Show the automatic saves', () => call('show_autosaves')], ['trash', 'Free up space', () => $('space').click()]]); };
+$('file').onclick = () => { const r = $('file').getBoundingClientRect(), none = !S.items.length; menu(r.left, r.bottom + 4, [['folder', 'Open a movie (.skvid)', pickFile, false, 'Ctrl+O'], ['disk', 'Save', save, none, 'Ctrl+S'], ['disk', 'Save as another file', saveAs, none], ['plus', 'Start a new movie', newMovie, none], null, ['clock', 'Version history', () => $('history').click()], ['folder', 'Show the automatic saves', () => call('show_autosaves')], ['trash', 'Free up space', () => $('space').click()], null, ['down', 'Check for updates', () => lookForUpdate(true)]]); };
 addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (!e.ctrlKey || !['s', 'o'].includes(k)) return; e.preventDefault(); e.stopImmediatePropagation(); if (document.querySelector('dialog[open]')) return; if (k === 'o') pickFile(); else if (S.items.length) save(); }, true);
 T.window.getCurrentWindow().onCloseRequested(async e => { e.preventDefault(); const work = $('exportBox').open && !$('working').hidden; if (document.querySelector('dialog[open]') && !work) document.querySelectorAll('dialog[open]:not(#keepBox)').forEach(d => d.close()); if (work && !await say('The movie is still being made', 'Closing the program stops it.', true)) return; if (await safe('Save this movie as a .skvid file before closing? You can open it again later.')) { clearTimeout(draw.t); await keep(); T.window.getCurrentWindow().destroy(); } });
 T.event.listen('open-file', ({ payload }) => openFile(payload));
+
+// ---- updates: signed releases on GitHub, checked and installed by Tauri's updater
+let later = '';
+async function lookForUpdate(asked) {
+  let u; const look = () => T.updater.check(); try { u = asked ? await busy('Looking for a new version...', look) : await look(); } catch { return; }
+  if (u === undefined) return; const have = await T.app.getVersion();
+  if (!u) return asked && say('You have the newest version', `This is version ${have}.`);
+  if (!asked && u.version === later) return; if (document.querySelector('dialog[open]') || !$('busy').hidden) return setTimeout(() => lookForUpdate(asked), 60000); offer(u, have);
+}
+function offer(u, have) {
+  const d = $('newBox'), dirty = unsaved(); stopPlay(); $('newAsk').hidden = false; $('newWork').hidden = true; $('newText').textContent = `Version ${u.version} is ready. You have ${have}.${dirty ? ' Save your movie first, then the update starts.' : ''}`; $('newNotes').textContent = u.body || '';
+  $('newNow').hidden = !dirty; $('newSave').querySelector('span').textContent = dirty ? 'Save and update' : 'Update now'; d.showModal();
+  const go = async () => {
+    $('newAsk').hidden = true; $('newWork').hidden = false; $('newBar').value = 0; if (!d.open) d.showModal(); clearTimeout(draw.t); await keep(); let all = 0, got = 0;
+    try { await u.downloadAndInstall(e => { if (e.event === 'Started') all = e.data.contentLength || 0; if (e.event === 'Progress') { got += e.data.chunkLength; if (all) $('newBar').value = 100 * got / all; } }); }
+    catch (e) { d.close(); say('The update did not work', `You still have version ${have}, and your movie is safe. Try again later.\n\n${e}`); }
+  };
+  $('newLater').onclick = () => { later = u.version; d.close(); }; $('newNow').onclick = go; $('newSave').onclick = async () => { if (unsaved()) { d.close(); if (!await save()) { d.showModal(); return; } } go(); }; d.oncancel = e => { e.preventDefault(); if ($('newWork').hidden) $('newLater').click(); };
+}
 
 // ---- videos, songs and pictures that are not where they were, for example on another computer
 async function missing() {
@@ -44,4 +63,5 @@ async function findIn(folder, gone) {
   tab('videos'); view(); const old = await call('load_project'); if (old) Object.assign(S, old); if (!S.folder) S.folder = await call('default_folder'); setMode(); draw();
   if (S.items.length) { await redraw(S.items); draw(); }
   const first = await call('started_with'); document.body.dataset.ready = 1; if (first && first !== S.file) await openFile(first); else await missing();
+  if (await call('looks_for_updates')) { lookForUpdate(); setInterval(lookForUpdate, 6 * 3600e3); }
 })();

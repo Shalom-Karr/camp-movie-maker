@@ -23,7 +23,7 @@ The switch is at the top. **Simple** has the steps above. **Detailed** adds a ti
 - **Elements**: stickers or your own picture (a logo), dragged to their place on the screen.
 - **Motion**: a slow zoom or move over the clip. Words and elements can bounce or sway.
 - **Right click** a clip to cut it at that spot, copy, paste and everything else. Simple mode has a short right-click menu too.
-- **Transitions**: blend, through black or white, slide, wipe, circle, zoom. A transition overlaps two clips, so the movie gets that much shorter.
+- **Transitions**: 59 of them, such as fold, flip, star, heart, window shades, curtain, blinds, slides and wipes. A transition overlaps two clips, so the movie gets that much shorter.
 
 Going back to Simple keeps everything done in Detailed.
 
@@ -53,6 +53,8 @@ Only `name`, `weeks`, `days` and each day's `title` are needed. A video belongs 
 
 **Version history** lists every change with its time. Each one is also a `.skvid` file, named by date and time, in `Documents\Camp Movie Maker\Auto saves`. **Go back to this** brings the list back to that moment, and Undo reverses it. The newest 400 versions are kept.
 
+**Updates**: the program looks for a new version when it starts and every 6 hours, and asks before it updates. **File > Check for updates** looks right away. Versions before 1.5.0 have to be updated by hand once.
+
 **Feedback** sends a message through [video-tool.shalomkarr.com](https://video-tool.shalomkarr.com): only what is typed and the version number.
 
 **Free up space** shows how much the leftover parts take and deletes them after you type CLEAR. It never touches videos, songs, finished movies or the version history.
@@ -75,6 +77,13 @@ python ../scripts/test-window.py         # clicks through the real window (needs
 - `src-tauri/src/lib.rs`: the commands the window calls.
 - `ui/`: the window. `block.js` draws title blocks, `player.js` plays the list, `detail.js` is detailed mode, `files.js` saves and opens. `measure` in `player.js` and `pieces` in `engine.rs` must count time the same way.
 
-Pushing a `v*` tag tests, builds and publishes a release.
+## Releasing
+
+1. Raise the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, and say what is new in `CHANGELOG.md`.
+2. Push a `v*` tag. GitHub tests, builds and signs it, and makes a **draft** release.
+3. Test the files from the draft, also as an update from the version before.
+4. `gh release edit v1.2.3 --draft=false --latest`. Programs see it within 6 hours, or at their next start.
+
+The program only installs an update that was signed with our key (`plugins.updater.pubkey` in `tauri.conf.json`). The secret half is the GitHub secret `TAURI_SIGNING_PRIVATE_KEY`; without it, installed programs can never be updated again, so keep a copy offline.
 
 The installer includes [ffmpeg](https://ffmpeg.org) (GPL v3, [gyan.dev build](https://github.com/GyanD/codexffmpeg/releases/tag/9.1), where its source is linked). It runs as a separate program.

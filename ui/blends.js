@@ -1,14 +1,43 @@
 'use strict';
-// The transitions: name for the movie maker, name on the button. blends.rs has the same list for ffmpeg.
-const JOINS = [['', 'Quick fade (usual)'], ['cut', 'Straight cut'], ['fade', 'Blend'], ['fadeblack', 'Through black'], ['fadewhite', 'Through white'], ['slideleft', 'Slide left'], ['slideright', 'Slide right'], ['wipeleft', 'Wipe left'], ['wiperight', 'Wipe right'], ['circleopen', 'Circle'], ['zoomin', 'Zoom in']];
-// how two pictures share the screen, p from 0 (only a) to 1 (only b)
+// The transitions: name for the movie maker, name on the button. blends.rs makes the same ones, with the same numbers, for the movie.
+const JOINS = [['', 'Quick fade (usual)'], ['cut', 'Straight cut'],
+  ['fold', 'Fold'], ['flip', 'Flip'], ['clock', 'Clock'], ['pinwheel', 'Pinwheel'], ['slideleft', 'Slide left'], ['mosaic', 'Mosaic'], ['squares', 'Growing squares'], ['scatter', 'Scatter'], ['blur', 'Blur'], ['spin', 'Spin'],
+  ['staropen', 'Star opens'], ['starclose', 'Star closes'], ['shades', 'Window shades'], ['shadesv', 'Tall shades'], ['blinds', 'Blinds'], ['blindsv', 'Tall blinds'], ['curtain', 'Curtain'], ['heartopen', 'Heart opens'], ['heartclose', 'Heart closes'], ['bubbles', 'Bubbles'],
+  ['fade', 'Blend'], ['fadeblack', 'Through black'], ['fadewhite', 'Through white'], ['zoomin', 'Zoom in'], ['shrink', 'Shrink away'], ['grow', 'Pop up'], ['flipv', 'Flip over'], ['squeezeh', 'Squeeze flat'], ['squeezev', 'Squeeze thin'],
+  ['slideright', 'Slide right'], ['slideup', 'Slide up'], ['slidedown', 'Slide down'], ['coverleft', 'Cover left'], ['coverright', 'Cover right'], ['coverup', 'Cover up'], ['coverdown', 'Cover down'], ['revealleft', 'Pull left'], ['revealright', 'Pull right'], ['revealup', 'Pull up'], ['revealdown', 'Pull down'],
+  ['wipeleft', 'Wipe left'], ['wiperight', 'Wipe right'], ['wipeup', 'Wipe up'], ['wipedown', 'Wipe down'], ['smoothleft', 'Soft wipe left'], ['smoothright', 'Soft wipe right'], ['slices', 'Slices'], ['corner', 'Corner wipe'], ['arrow', 'Arrow'],
+  ['circleopen', 'Circle opens'], ['circleclose', 'Circle closes'], ['diamondopen', 'Diamond opens'], ['diamondclose', 'Diamond closes'], ['dooropen', 'Doors open'], ['doorclose', 'Doors close'], ['splitopen', 'Split open'], ['checker', 'Checkerboard'], ['comb', 'Comb'], ['combv', 'Tall comb']];
 const step01 = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-function mix(a, b, kind, p) {
-  const A = { opacity: 1, transform: '', clipPath: '' }, B = { opacity: 1, transform: '', clipPath: '' }; let back = '#000';
-  if (kind === 'fade') B.opacity = p; if (kind === 'fadeblack' || kind === 'fadewhite') { A.opacity = Math.max(0, 1 - 2 * p); B.opacity = Math.max(0, 2 * p - 1); if (kind === 'fadewhite') back = '#fff'; }
-  if (kind === 'slideleft') { A.transform = `translateX(${-100 * p}%)`; B.transform = `translateX(${100 - 100 * p}%)`; } if (kind === 'slideright') { A.transform = `translateX(${100 * p}%)`; B.transform = `translateX(${100 * p - 100}%)`; }
-  if (kind === 'wipeleft') B.clipPath = `inset(0 0 0 ${100 - 100 * p}%)`; if (kind === 'wiperight') B.clipPath = `inset(0 ${100 - 100 * p}% 0 0)`;
-  if (kind === 'circleopen') B.clipPath = `circle(${70.7 * Math.max(0, 3 * p - 1)}%)`; if (kind === 'zoomin') { A.transform = `scale(${1 / Math.max(0.02, step01(1 - 2 * p))})`; B.opacity = step01(2 * p - 1); }
-  if (kind === 'cut') B.opacity = p < 0.5 ? 0 : 1; if (kind === '') { A.opacity = Math.max(0, 1 - 2 * p); B.opacity = Math.max(0, 2 * p - 1); }
-  Object.assign(a.style, A, { visibility: 'visible', zIndex: 1 }); Object.assign(b.style, B, { visibility: 'visible', zIndex: 2 }); a.parentElement.style.background = back;
-}
+// shapes are lists of points from 0 to 1; several shapes hang together by lines without width
+const shape = l => l.length ? `polygon(${l.map(s => ['0 0', ...[...s, s[0]].map(([x, y]) => `${(100 * x).toFixed(2)}% ${(100 * y).toFixed(2)}%`), '0 0'].join()).join()})` : 'inset(50%)';
+const box = (x, y, X, Y) => [[x, y], [X, y], [X, Y], [x, Y]], round = (n, r) => Array.from({ length: n }, (_, k) => { const t = 2 * Math.PI * k / n, d = r(t, k); return [0.5 + d * Math.sin(t), 0.5 - d * Math.cos(t) * 16 / 9]; });
+const grid = (w, h, f) => { const l = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const b = f(x, y); if (b) l.push(b); } return l; }, strips = (n, tall, f) => Array.from({ length: n }, (_, k) => { const [a, b, from = 0, to = 1] = f(k); return tall ? box((k + a) / n, from, (k + b) / n, to) : box(from, (k + a) / n, to, (k + b) / n); });
+const star = r => shape([round(10, (_, k) => k % 2 ? 0.38197 * r : r)]), diamond = r => shape([round(4, () => r)]), wedge = (from, to) => [[0.5, 0.5], ...Array.from({ length: 9 }, (_, k) => { const t = from + (to - from) * k / 8; return [0.5 + 2 * Math.sin(t), 0.5 - 2 * Math.cos(t) * 16 / 9]; })];
+const HEART = round(72, t => { const x = Math.sin(t), y = Math.cos(t); let lo = 0, hi = 2; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2, a = Math.abs(m * x), b = m * y; a + Math.abs(b) < 1 || Math.hypot(a - 0.5, b - 0.5) < 0.70711 ? lo = m : hi = m; } return lo; }), heart = r => shape([HEART.map(([x, y]) => [0.5 + (x - 0.5) * r, 0.5 + (y - 0.5) * r])]);
+const luck = (x, y) => Math.abs(Math.sin(x * 12.9898 + y * 78.233)) * 43758.5453 % 1, tile = (x, y, w, h) => box(x / w, y / h, (x + 1) / w, (y + 1) / h);
+const clip = c => ({ B: { clipPath: c } }), last = c => ({ A: { clipPath: c }, over: true }), shift = (x, y) => ({ transform: `translate(${100 * x}%, ${100 * y}%)` }), scaled = (x, y = x) => ({ transform: `scale(${x}, ${y})` });
+const half = (p, f, back = '#000') => p < 0.5 ? { A: f(1 - 2 * p), B: { opacity: 0 }, back } : { A: { opacity: 0 }, B: f(2 * p - 1), back }; // the old clip goes, then the new one comes
+const soft = (to, f) => ({ B: { maskImage: `linear-gradient(to ${to}, ${Array.from({ length: 17 }, (_, k) => `rgb(0 0 0 / ${f(k / 16).toFixed(3)}) ${100 * k / 16}%`).join()})` } });
+const SHADE = '#d8d2c4', MIX = {
+  '': p => half(p, v => ({ opacity: v })), cut: p => ({ B: { opacity: p < 0.5 ? 0 : 1 } }), fade: p => ({ B: { opacity: p } }), fadeblack: p => half(p, v => ({ opacity: v })), fadewhite: p => half(p, v => ({ opacity: v }), '#fff'),
+  blur: p => { const f = `blur(${8 * Math.min(p, 1 - p)}cqw)`; return { A: { filter: f }, B: { filter: f, opacity: p } }; }, zoomin: p => ({ A: scaled(1 / Math.max(0.02, step01(1 - 2 * p))), B: { opacity: step01(2 * p - 1) } }),
+  fold: p => ({ A: { ...scaled(1 - p, 1), transformOrigin: '100% 50%' }, B: { ...scaled(p, 1), transformOrigin: '0 50%' } }), flip: p => half(p, v => scaled(v, 1)), flipv: p => half(p, v => scaled(1, v)), spin: p => half(p, v => ({ transform: `rotate(${360 * p}deg) scale(${v})` })),
+  shrink: p => ({ A: scaled(1 - p), over: true }), grow: p => ({ B: scaled(p) }), squeezeh: p => ({ A: scaled(1, 1 - p), over: true }), squeezev: p => ({ A: scaled(1 - p, 1), over: true }),
+  slideleft: p => ({ A: shift(-p, 0), B: shift(1 - p, 0) }), slideright: p => ({ A: shift(p, 0), B: shift(p - 1, 0) }), slideup: p => ({ A: shift(0, -p), B: shift(0, 1 - p) }), slidedown: p => ({ A: shift(0, p), B: shift(0, p - 1) }),
+  coverleft: p => ({ B: shift(1 - p, 0) }), coverright: p => ({ B: shift(p - 1, 0) }), coverup: p => ({ B: shift(0, 1 - p) }), coverdown: p => ({ B: shift(0, p - 1) }),
+  revealleft: p => ({ A: shift(-p, 0), over: true }), revealright: p => ({ A: shift(p, 0), over: true }), revealup: p => ({ A: shift(0, -p), over: true }), revealdown: p => ({ A: shift(0, p), over: true }),
+  wipeleft: p => clip(shape([box(1 - p, 0, 1, 1)])), wiperight: p => clip(shape([box(0, 0, p, 1)])), wipeup: p => clip(shape([box(0, 1 - p, 1, 1)])), wipedown: p => clip(shape([box(0, 0, 1, p)])),
+  smoothleft: p => soft('right', x => step01(x - 1 + 2 * p)), smoothright: p => soft('left', x => step01(x - 1 + 2 * p)), slices: p => clip(shape(strips(12, true, k => [0, Math.max(0, Math.min(1, 2 * p - k / 11))]))),
+  corner: p => clip(shape([[[0, 0], [2 * p, 0], [0, 2 * p]]])), arrow: p => clip(shape([[[0, 0], [1.3 * p - 0.3, 0], [1.3 * p, 0.5], [1.3 * p - 0.3, 1], [0, 1]].map(([x, y]) => [Math.max(x, 0) === 0 && y === 0.5 ? 0 : x, y])])),
+  clock: p => clip(shape([wedge(0, Math.PI * Math.min(1, 2 * p)), ...(p > 0.5 ? [wedge(Math.PI, 2 * Math.PI * p)] : [])])), pinwheel: p => clip(shape(Array.from({ length: 8 }, (_, k) => wedge(k * Math.PI / 4, (k + p) * Math.PI / 4)))),
+  circleopen: p => clip(shape([round(60, () => 0.58 * p)])), circleclose: p => last(shape([round(60, () => 0.58 * (1 - p))])), staropen: p => clip(star(1.52 * p)), starclose: p => last(star(1.52 * (1 - p))), heartopen: p => clip(heart(0.8 * p)), heartclose: p => last(heart(0.8 * (1 - p))), diamondopen: p => clip(diamond(0.79 * p)), diamondclose: p => last(diamond(0.79 * (1 - p))),
+  dooropen: p => clip(shape([box(0.5 - p / 2, 0, 0.5 + p / 2, 1)])), doorclose: p => last(shape([box(p / 2, 0, 1 - p / 2, 1)])), splitopen: p => clip(shape([box(0, 0.5 - p / 2, 1, 0.5 + p / 2)])),
+  shades: p => half(p, v => ({ clipPath: shape(strips(8, false, () => [1 - v, 1])) }), SHADE), shadesv: p => half(p, v => ({ clipPath: shape(strips(12, true, () => [1 - v, 1])) }), SHADE), curtain: p => half(p, v => ({ clipPath: shape([box(0.5 - v / 2, 0, 0.5 + v / 2, 1)]) }), '#8c1c2b'),
+  blinds: p => clip(shape(strips(8, false, () => [0, p]))), blindsv: p => clip(shape(strips(12, true, () => [0, p]))), comb: p => clip(shape(strips(8, false, k => k % 2 ? [0, 1, 1 - p, 1] : [0, 1, 0, p]))), combv: p => clip(shape(strips(12, true, k => k % 2 ? [0, 1, 1 - p, 1] : [0, 1, 0, p]))),
+  mosaic: p => clip(shape(grid(16, 9, (x, y) => luck(x, y) < p && tile(x, y, 16, 9)))), scatter: p => clip(shape(grid(16, 9, (x, y) => 0.5 * luck(x, y) + 0.5 * Math.hypot(x - 7.5, y - 4) / 8.51 < p && tile(x, y, 16, 9)))),
+  squares: p => clip(shape(grid(16, 9, (x, y) => { const r = Math.min(1, 2 * p - (x + y) / 23) / 2; return r > 0 && box((x + 0.5 - r) / 16, (y + 0.5 - r) / 9, (x + 0.5 + r) / 16, (y + 0.5 + r) / 9); }))), checker: p => clip(shape(grid(8, 5, (x, y) => { const r = Math.min(1, 2 * p - (x + y) % 2); return r > 0 && box(x / 8, y / 4.5, (x + r) / 8, (y + 1) / 4.5); }))),
+  bubbles: p => clip(shape(grid(8, 5, (x, y) => p > 0 && Array.from({ length: 20 }, (_, k) => [(x + 0.5 + 0.72 * p * Math.sin(k * Math.PI / 10)) / 8, (y + 0.5 + 0.72 * p * Math.cos(k * Math.PI / 10)) / 4.5])))),
+};
+// how two pictures share the screen, p from 0 (only a) to 1 (only b)
+const WHOLE = { opacity: 1, transform: '', transformOrigin: '', clipPath: '', filter: '', maskImage: '', visibility: 'visible' };
+function mix(a, b, kind, p) { const { A, B, over, back = '#000' } = (MIX[kind] || MIX[''])(p); Object.assign(a.style, WHOLE, A, { zIndex: over ? 2 : 1 }); Object.assign(b.style, WHOLE, B, { zIndex: over ? 1 : 2 }); a.parentElement.style.background = back; }

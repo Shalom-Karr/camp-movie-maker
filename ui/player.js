@@ -35,7 +35,7 @@ function load(v, i, from = 0) {
   const u = T.core.convertFileSrc(i.path), t = edit(i).start + from * edit(i).speed; if (v.getAttribute('src') !== u) v.src = u;
   if (Math.abs(v.currentTime - t) > 0.02) v.currentTime = t; dress(v, i);
 }
-const alone = () => { Object.assign(layer(video).style, { opacity: 1, transform: '', clipPath: '', visibility: 'visible', zIndex: 1 }); layer(spare).style.visibility = 'hidden'; $('frame').style.background = '#000'; };
+const alone = () => { Object.assign(layer(video).style, WHOLE, { zIndex: 1 }); layer(spare).style.visibility = 'hidden'; $('frame').style.background = '#000'; };
 const left = () => plan[at].len - local(), follows = () => { const i = S.items[at], n = S.items[at + 1]; return n && !plan[at + 1].mix && n.path === i.path && edit(n).speed === edit(i).speed && Math.abs(edit(i).start + i.dur * edit(i).speed - edit(n).start) < 0.05; };
 function cue() { const n = S.items[at + 1]; if (n && !follows()) { spare.pause(); load(spare, n, Math.max(0, plan[at + 1].mix - left())); } }
 function paint() { // show the blend if the line is inside one

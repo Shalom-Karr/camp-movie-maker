@@ -1,5 +1,5 @@
 //! Everything that touches video: reading files, sorting them into camp order, and building the movie with ffmpeg.
-use crate::blends::xfade;
+use crate::blends::blend as filters;
 use crate::store::{is_ours, WORK};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -156,7 +156,7 @@ fn frames(it: &Item) -> u64 { ((it.dur * FPS as f64).round() as u64).max(1) }
 fn pieces(items: &[Item]) -> Vec<Piece<'_>> {
     let n = items.len();
     let blend = |k: usize| -> u64 { // frames that clip k shares with the one before it
-        if k == 0 || k >= n || xfade(&items[k].edit.join).is_none() { return 0; }
+        if k == 0 || k >= n || filters(&items[k].edit.join, 1.0).is_none() { return 0; }
         let d = ((items[k].edit.join_len.clamp(0.2, 3.0) * FPS as f64).round() as u64).min(frames(&items[k]) / 2).min(frames(&items[k - 1]) / 2);
         if d < 2 { 0 } else { d }
     };
@@ -391,7 +391,7 @@ impl Engine {
         let img: Vec<usize> = parts.iter().map(|p| { let first = n; for l in p.layers() { x.extend(args(&["-i", &l.0.img])); n += 1; } first }).collect();
         let look = match &p.b {
             None => p.a.picture(0, img[0], "v"),
-            Some(b) => format!("{};{};[a][b]xfade={}:duration={}:offset=0,tpad=stop_mode=clone:stop=-1,trim=end_frame={len}[v]", p.a.picture(0, img[0], "a"), b.picture(1, img[1], "b"), xfade(&b.it.edit.join).unwrap_or_default(), b.secs()),
+            Some(b) => format!("{};{};{},tpad=stop_mode=clone:stop=-1,trim=end_frame={len}[v]", p.a.picture(0, img[0], "a"), b.picture(1, img[1], "b"), filters(&b.it.edit.join, b.secs()).unwrap_or_default()),
         };
         x.extend(args(&["-filter_complex", &look, "-map", "[v]"])); x.extend(args(&LOOK));
         let v = work.join(hash((&x, &stamp)) + ".mp4");

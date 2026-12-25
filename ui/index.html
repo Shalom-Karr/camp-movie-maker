@@ -150,6 +150,9 @@
   <p class="dim">This sends only what you type here and the program's version number. It needs the internet.</p><p id="tellSaid" role="alert"></p>
   <div class="row end"><button type="button" class="shut">Cancel</button><button id="tellGo" class="green"><svg><use href="#i-talk"/></svg>Send</button></div></form></dialog>
 <dialog id="keepBox"><h1>Save your movie first?</h1><p id="keepText"></p><div class="row end"><button id="keepStay">Cancel</button><button id="keepNot">Continue without saving</button><button id="keepSave" class="green"><svg><use href="#i-disk"/></svg>Save</button></div></dialog>
+<dialog id="newBox"><div id="newAsk"><h1>A new version is available</h1><p id="newText"></p><p id="newNotes" class="dim"></p>
+  <div class="row end"><button id="newLater">Later</button><button id="newNow">Update without saving</button><button id="newSave" class="green"><svg><use href="#i-down"/></svg><span></span></button></div></div>
+  <div id="newWork" hidden><h1>Updating...</h1><p>The program closes, updates and opens again by itself.</p><progress id="newBar" max="100" value="0"></progress></div></dialog>
 <dialog id="msg"><h1></h1><div></div><div class="row end"><button class="no">Cancel</button><button class="yes green">OK</button></div></dialog>
 <div id="menu" role="menu" hidden></div>
 <div id="busy" hidden>Looking at the videos...</div>
