@@ -58,11 +58,11 @@ function tick() {
 }
 function tune() { // the music, at the same place as in the finished movie
   if (!playing || !S.songs.length) return song.pause();
-  const lens = S.songs.map(s => s.dur - 2), all = lens.reduce((a, b) => a + b); let t = here() % all, k = 0; while (t >= lens[k]) t -= lens[k++];
+  const lens = S.songs.map((s, n) => slot(n)), all = lens.reduce((a, b) => a + b); let t = here() % all, k = 0; while (k < lens.length - 1 && t >= lens[k]) t -= lens[k++]; t += opens(S.songs[k]);
   const u = T.core.convertFileSrc(S.songs[k].path); if (song.getAttribute('src') !== u) { song.src = u; song.currentTime = t; } else if (Math.abs(song.currentTime - t) > 1.5) song.currentTime = t;
   song.volume = S.volume * (S.items[at].sound ? 0.25 : 1); song.play().catch(() => {});
 }
-function face() { $('play').innerHTML = icon(playing ? 'pause' : 'play') + `<span>${playing ? 'Pause' : 'Play'}</span>`; }
+function face() { $('play').innerHTML = icon(playing ? 'pause' : 'play') + `<span>${playing ? 'Pause' : 'Play'}</span>`; if (!playing) document.body.classList.remove('idle'); }
 function startPlay() { if (!S.items.length) return; if (at === S.items.length - 1 && left() < 0.06) show(0); playing = true; face(); cue(); video.play().catch(() => {}); clearInterval(clockwork); clockwork = setInterval(pulse, 33); if (video.error) trouble(); }
 function stopPlay() { playing = false; clearInterval(clockwork); video.pause(); spare.pause(); song.pause(); face(); }
 function pulse() { if (!playing) return; if (video.ended || left() <= 0.02) return next(); paint(); tick(); tune(); }
@@ -77,3 +77,16 @@ for (const v of [video, spare]) v.onerror = () => { if (v === video && v.getAttr
 function go(n) { if (n < 0 || n >= S.items.length) return; if (!detailed()) { sel = n; picked = new Set([n]); drawTrack(); buttons(); } show(n); if (playing) startPlay(); }
 $('play').onclick = () => playing ? stopPlay() : startPlay(); $('prev').onclick = () => go(Math.max(0, at - (local() > 1 ? 0 : 1))); $('next').onclick = () => go(at + 1);
 $('seek').oninput = () => seekTo($('seek').value / 1000 * total());
+
+// ---- the preview on the whole screen; the buttons hide while it plays and nobody moves the mouse
+let big = false, still_ = 0;
+function fillScreen(on) { return T.window.getCurrentWindow().setFullscreen(on); }
+async function full(on) {
+  if (on === big || (on && !S.items.length)) return; big = on; document.body.classList.toggle('big', on); $('full').innerHTML = icon(on ? 'small' : 'full') + (on ? 'Leave full screen' : 'Full screen'); $('menu').hidden = true;
+  if (on && !playing) startPlay(); awake(); try { await fillScreen(on); } catch { /* it still fills the program's window */ }
+}
+function awake() { document.body.classList.remove('idle'); clearTimeout(still_); if (big) still_ = setTimeout(() => big && playing && document.body.classList.add('idle'), 2500); }
+$('full').onclick = () => full(!big); $('stage').ondblclick = e => { if (!e.target.closest('button')) full(!big); }; $('stage').addEventListener('click', () => big && $('play').click()); addEventListener('pointermove', () => big && awake());
+function bigKeys(e, k) { // only watching; nothing here changes the movie
+  awake(); if (k === 'escape' || k === 'f' || k === 'f11') full(false); else if (k === ' ') $('play').click(); else if (k === 'arrowleft' || k === 'arrowright') seekTo(here() + (k === 'arrowleft' ? -5 : 5)); else if (k === 'tab' || k === 'enter') return; e.preventDefault();
+}

@@ -39,7 +39,7 @@ fn read(p: &Path) -> Option<Value> { serde_json::from_slice(&fs::read(p).ok()?).
 /// Files this program puts in a "working files" folder. Anything else in there belongs to someone else.
 pub fn is_ours(p: &Path) -> bool {
     let n = p.file_name().unwrap_or_default().to_string_lossy();
-    if n == "picture.txt" || n == "sound.txt" { return true; }
+    if ["picture.txt", "sound.txt", "music.txt"].contains(&n.as_ref()) { return true; }
     let (hex, tail) = n.split_at_checked(16).unwrap_or(("", ""));
     hex.bytes().all(|b| b.is_ascii_hexdigit()) && ["", "s", "q"].iter().any(|k| tail.strip_prefix(k).is_some_and(|t| [".mp4", ".wav", ".part.mp4", ".part.wav"].contains(&t)))
 }

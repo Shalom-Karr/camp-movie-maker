@@ -35,6 +35,8 @@
   <symbol id="i-fill" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 12h10M9 9.500 6.500 12 9 14.500M15 9.500l2.500 2.500-2.500 2.500"/></symbol>
   <symbol id="i-words" viewBox="0 0 24 24"><path d="M3 18 8 6l5 12M5 14h6M21 11v7M21 14.500a3 3.500 0 1 1-6 0 3 3.500 0 0 1 6 0"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 4 2.400 5.200 5.600.700-4.200 3.800 1.200 5.600-5-2.900-5 2.900 1.200-5.600L4 9.900l5.600-.7z"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-small" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></symbol>
   <symbol id="i-talk" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4.500 4v-4H4z"/></symbol>
 </svg>
 
@@ -97,14 +99,14 @@
     </div>
     <div class="pane" id="music">
       <div class="row"><button id="addSongs"><svg><use href="#i-plus"/></svg>Add songs</button><label class="vol">Music volume<input type="range" id="volume" min="0" max="100"></label></div>
-      <p class="dim">Songs play in this order and start over until the movie ends. The music gets quiet by itself where a video has its own sound.</p>
+      <p class="dim">Songs play in this order and start over until the movie ends. <b>Use a part</b> plays only the piece you choose. The music gets quiet by itself where a video has its own sound.</p>
       <div id="songList"></div>
     </div>
   </section>
   <section id="player">
     <div id="stage"><div id="frame"><div class="layer"><div class="mover"><video id="video" preload="auto"></video></div><canvas class="bits" width="1280" height="720"></canvas><canvas class="ink" width="1280" height="720"></canvas></div><div class="layer"><div class="mover"><video id="video2" preload="auto"></video></div><canvas class="bits" width="1280" height="720"></canvas><canvas class="ink" width="1280" height="720"></canvas></div></div><p id="stageNote"></p></div>
     <input type="range" id="seek" min="0" max="1000" value="0" step="0.1" aria-label="Place in the movie">
-    <div class="controls"><span id="now" class="dim"></span><button id="prev"><svg><use href="#i-prev"/></svg>Back</button><button id="play" class="green"><svg><use href="#i-play"/></svg><span>Play</span></button><button id="next"><svg><use href="#i-next"/></svg>Next</button><span id="clock"></span></div>
+    <div class="controls"><span id="now" class="dim"></span><button id="prev"><svg><use href="#i-prev"/></svg>Back</button><button id="play" class="green"><svg><use href="#i-play"/></svg><span>Play</span></button><button id="next"><svg><use href="#i-next"/></svg>Next</button><span id="clock"></span><button id="full" title="Key: F. Esc goes back."><svg><use href="#i-full"/></svg>Full screen</button></div>
   </section>
   <fieldset id="propsBox"><h2 id="chosen"></h2>
     <label>Volume <output id="vol_"></output><input type="range" id="vol" min="0" max="200" step="5"></label><small class="dim" id="volNote"></small>
@@ -138,6 +140,12 @@
   <div id="working"><h1>Making the movie...</h1><p id="step"></p><progress id="bar" max="100" value="0"></progress><p class="dim" id="left_"></p><div class="row end"><button id="stop">Stop</button></div></div>
   <div id="done"><h1>The movie is ready</h1><p id="doneWhere"></p><div class="row end"><button class="close">Close</button><button id="show"><svg><use href="#i-folder"/></svg>Show in folder</button><button id="watch" class="green"><svg><use href="#i-play"/></svg>Watch it</button></div></div>
 </dialog>
+<dialog id="partBox"><form id="partForm"><h1>Use only a part of it</h1><p id="partName"></p>
+  <div id="partWave"><i id="partOff1"></i><i id="partOff2"></i><b id="partLine"></b><b id="partA" title="Drag: the part starts here"></b><b id="partB" title="Drag: the part ends here"></b></div>
+  <p class="dim">Drag the green edges, or click in the song and use the buttons.</p>
+  <div class="row"><button type="button" id="partPlay" class="wide"></button><button type="button" id="partStart"><svg><use href="#i-before"/></svg>Start at the line</button><button type="button" id="partEnd"><svg><use href="#i-after"/></svg>End at the line</button><button type="button" id="partCut" title="Makes two pieces of it, to move or remove one"><svg><use href="#i-cut"/></svg>Cut in two</button></div>
+  <div class="row times"><label>From<input id="partFrom" autocomplete="off"></label><label>To<input id="partTo" autocomplete="off"></label><span id="partLong"></span><button type="button" id="partAll">Use all of it</button></div>
+  <div class="row end"><button type="button" class="shut">Cancel</button><button class="green"><svg><use href="#i-check"/></svg>Use this part</button></div></form></dialog>
 <dialog id="historyBox"><h1>Version history</h1><p class="dim">Every change is saved by itself as a .skvid file. Pick a time to bring the movie back to how it was. You can undo it.</p><div id="versions"></div><div class="row end"><button class="shut">Close</button></div></dialog>
 <dialog id="spaceBox"><form id="spaceForm"><h1>Free up space</h1><p id="spaceUsed"></p>
   <p>This deletes the finished parts the program keeps to work faster. The next movie takes the full time again.</p><p><b>Not touched:</b> your videos, songs, finished movies, movie list and version history.</p>
@@ -156,5 +164,5 @@
 <dialog id="msg"><h1></h1><div></div><div class="row end"><button class="no">Cancel</button><button class="yes green">OK</button></div></dialog>
 <div id="menu" role="menu" hidden></div>
 <div id="busy" hidden>Looking at the videos...</div>
-<script src="block.js"></script><script src="blends.js"></script><script src="app.js"></script><script src="player.js"></script><script src="detail.js"></script><script src="files.js"></script>
+<script src="block.js"></script><script src="blends.js"></script><script src="app.js"></script><script src="songs.js"></script><script src="player.js"></script><script src="detail.js"></script><script src="files.js"></script>
 </body></html>

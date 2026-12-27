@@ -8,8 +8,8 @@ A small Windows program that joins finished day videos into one long movie: put 
 
 1. **Use a setup file** if you have one for your camp (see below). Without one, videos go in order by file name and keep their own sound.
 2. **Pick the videos folder.**
-3. Drag the pictures at the bottom to change the order. Press **Play** to watch the whole thing first, music included.
-4. **Title blocks** lets you type your own and offers the ones from the setup file. **Music** holds the songs.
+3. Drag the pictures at the bottom to change the order. Press **Play** to watch the whole thing first, music included, and **Full screen** (F) to see it on the whole screen; Esc goes back.
+4. **Title blocks** lets you type your own and offers the ones from the setup file. **Music** holds the songs. **Use a part** next to a song plays only the piece you choose, or cuts the song in two pieces.
 5. **Make the movie.** It saves `Name.mp4`, `Name (no music).mp4` and `Name (music only).m4a`. Changing only the music or the order later is quick, because finished parts are kept in `working files`.
 
 ### Simple and Detailed
@@ -23,6 +23,7 @@ The switch is at the top. **Simple** has the steps above. **Detailed** adds a ti
 - **Elements**: stickers or your own picture (a logo), dragged to their place on the screen.
 - **Motion**: a slow zoom or move over the clip. Words and elements can bounce or sway.
 - **Right click** a clip to cut it at that spot, copy, paste and everything else. Simple mode has a short right-click menu too.
+- **Right click** a song in the timeline to cut it there or remove what is before or after that spot. A piece is at least 5 seconds long.
 - **Transitions**: 59 of them, such as fold, flip, star, heart, window shades, curtain, blinds, slides and wipes. A transition overlaps two clips, so the movie gets that much shorter.
 
 Going back to Simple keeps everything done in Detailed.

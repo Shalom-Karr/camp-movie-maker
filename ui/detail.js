@@ -23,7 +23,7 @@ function drawScale() {
     lane.append(b);
     if (n) { const j = el('button', 'join' + (blends(i) ? ' on' : ''), blends(i) ? icon('blend') : ''); j.title = 'Transition: ' + JOINS.find(x => x[0] === e.join)?.[1]; j.style.left = (plan[n].at + plan[n].mix / 2) * zoom + 'px'; j.onclick = () => { picked = new Set([sel = n]); repick(); tab('joins'); }; lane.append(j); }
   });
-  for (let k = 0, s = 0; S.songs.length && s < total() && k < 400; k++) { const g = S.songs[k % S.songs.length], b = el('button', '', icon('music') + '<span></span>'); b.lastChild.textContent = b.title = file(g.path); b.style.left = s * zoom + 'px'; b.style.width = Math.min(g.dur - 2, total() - s) * zoom - 2 + 'px'; b.onclick = () => tab('music'); under.append(b); s += g.dur - 2; }
+  for (let k = 0, s = 0; S.songs.length && s < total() && k < 400; k++) { const g = S.songs[k % S.songs.length], b = el('button', '', icon('music') + '<span></span>'), n = k % S.songs.length, len = slot(n); b.dataset.n = n; b.lastChild.textContent = file(g.path); b.title = `${file(g.path)}, ${songTime(g)}. Right click to cut it.`; b.style.left = s * zoom + 'px'; b.style.width = Math.min(len, total() - s) * zoom - 2 + 'px'; b.onclick = () => tab('music'); b.ondblclick = () => songPart(n); under.append(b); s += len; }
   if (!S.songs.length) { const b = el('button', '', icon('music') + '<span>No music yet. Add songs</span>'); b.style.width = '210px'; b.onclick = () => tab('music'); under.append(b); }
   const l = el('div', 'line'); l.id = 'line'; box.append(top, lane, under, l); t.append(box); t.scrollLeft = x; ruler(); line(here());
   const lo = Math.log(Math.min(fitted(), 149)); $('zoom').value = 100 * (Math.log(zoom) - lo) / (Math.log(150) - lo);
@@ -137,7 +137,7 @@ function drawBitPane() {
   $('bitSize').value = l[bit].size; $('bitSecs').value = edit(i).bitsSecs; $('bitMove').value = edit(i).bitsMove;
 }
 $('frame').onpointerdown = d => { // drag an element to its place
-  const i = S.items[at]; if (!detailed() || d.button || !i || !picked.has(at)) return; const r = $('frame').getBoundingClientRect(), x = (d.clientX - r.left) / r.width, y = (d.clientY - r.top) / r.height, l = bitsOf(i);
+  const i = S.items[at]; if (big || !detailed() || d.button || !i || !picked.has(at)) return; const r = $('frame').getBoundingClientRect(), x = (d.clientX - r.left) / r.width, y = (d.clientY - r.top) / r.height, l = bitsOf(i);
   const n = l.findLastIndex(b => Math.abs(b.y - y) < b.size / 200 && Math.abs(b.x - x) < b.size / 200 * 9 / 16 * (pictures.get(b.what) ? pictures.get(b.what).width / pictures.get(b.what).height : 1)); if (n < 0) return;
   d.preventDefault(); stopPlay(); bit = n; tab('elements'); drawBitPane(); $('frame').setPointerCapture(d.pointerId); let to = null;
   $('frame').onpointermove = m => { to = { x: Math.max(0, Math.min(1, l[n].x + (m.clientX - d.clientX) / r.width)), y: Math.max(0, Math.min(1, l[n].y + (m.clientY - d.clientY) / r.height)) }; dress(video, i, { bits: l.map((b, k) => k === n ? { ...b, ...to } : b) }); };
@@ -163,7 +163,7 @@ function menu(x, y, list) {
 addEventListener('pointerdown', e => { if (!e.target.closest('#menu')) $('menu').hidden = true; }, true); addEventListener('blur', () => $('menu').hidden = true); addEventListener('resize', () => $('menu').hidden = true);
 $('menu').onkeydown = e => { const l = [...$('menu').querySelectorAll('button:not(:disabled)')], n = l.indexOf(document.activeElement); if (e.key === 'Escape') $('menu').hidden = true; else if (e.key === 'ArrowDown') l[(n + 1) % l.length].focus(); else if (e.key === 'ArrowUp') l[(n - 1 + l.length) % l.length].focus(); else if (e.key !== 'Enter' && e.key !== ' ') return; else { e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); };
 addEventListener('contextmenu', e => {
-  if (e.target.matches('input, textarea') || document.querySelector('dialog[open]')) return; e.preventDefault(); const tile = e.target.closest('#track .tile'), screen = e.target.closest('#stage'), n = tile ? [...document.querySelectorAll('#track .tile')].indexOf(tile) : screen ? at : -1;
+  if (e.target.matches('input, textarea') || document.querySelector('dialog[open]')) return; e.preventDefault(); if (big) return; const music = e.target.closest('.songs [data-n]'); if (music) return songMenu(e, music); const tile = e.target.closest('#track .tile'), screen = e.target.closest('#stage'), n = tile ? [...document.querySelectorAll('#track .tile')].indexOf(tile) : screen ? at : -1;
   if (!S.items[n]) { if (detailed() && e.target.closest('#track') && copied.length) menu(e.clientX, e.clientY, [['plus', 'Paste', pasteClips, false, 'Ctrl+V']]); else $('menu').hidden = true; return; }
   if (!picked.has(n) || !detailed()) picked = new Set([sel = n]); else sel = n;
   if (tile) { stopPlay(); show(n, detailed() ? Math.min(plan[n].len - STEP, Math.max(0, (e.clientX - tile.getBoundingClientRect().left) / zoom)) : 0); } detailed() ? repick() : (drawTrack(), buttons());

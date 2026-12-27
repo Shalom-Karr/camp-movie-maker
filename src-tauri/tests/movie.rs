@@ -53,7 +53,7 @@ fn makes_the_whole_movie() {
     // with no setup file: everything by name, with its own sound, and no blocks
     let (all, notes) = e.arrange(&v, None).unwrap(); assert_eq!((all.len(), notes.len()), (7, 0)); assert!(all.iter().all(|i| i.kind == "video" && i.sound != i.path.contains("high chair")));
 
-    let mut p = Project { items, songs: vec![Song { path: song.to_string_lossy().into(), dur: 9.0 }], volume: 0.8, folder: t.join("out").to_string_lossy().into(), name: "My: movie?".into() };
+    let mut p = Project { items, songs: vec![Song { path: song.to_string_lossy().into(), dur: 9.0, start: 0.0, full: 9.0 }], volume: 0.8, folder: t.join("out").to_string_lossy().into(), name: "My: movie?".into() };
     let (mut last, go) = (0.0, AtomicBool::new(false));
     let f = e.make(&p, &mut |_, pct| { assert!(pct >= last - 0.01, "{pct} after {last}"); last = pct; }, &go).unwrap();
     assert_eq!((f.file_name().unwrap().to_str().unwrap(), last), ("My movie.mp4", 100.0));
@@ -76,6 +76,29 @@ fn makes_the_whole_movie() {
     assert!(f.ends_with("My movie (no music).mp4"));
     assert_eq!(std::fs::read_dir(t.join("out/working files")).unwrap().count(), 4, "three pictures and one shared silence");
     std::fs::remove_dir_all(&t).unwrap();
+}
+
+/// How loud one tone is, to tell which song is playing.
+fn tone(e: &Engine, p: &Path, hz: u32, at: f64) -> f64 {
+    let o = Command::new(&e.ffmpeg).args(["-ss", &at.to_string(), "-t", "0.5", "-i"]).arg(p).args(["-map", "0:a", "-af", &format!("bandpass=f={hz}:w=40:t=h,bandpass=f={hz}:w=40:t=h,volumedetect"), "-f", "null", "-"]).output().unwrap();
+    String::from_utf8_lossy(&o.stderr).split("mean_volume: ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap()
+}
+
+#[test]
+fn parts_of_songs() {
+    let k = Kit::new("parts_of_songs"); let song = k.t.join("song.wav"); // 10 seconds each of a low, a middle and a high tone
+    ff(&k.e, &["-f", "lavfi", "-i", "sine=f=300:d=10", "-f", "lavfi", "-i", "sine=f=1000:d=10", "-f", "lavfi", "-i", "sine=f=3000:d=10", "-filter_complex", "[0][1][2]concat=n=3:v=0:a=1"], &song);
+    let red = k.t.join("red.mp4"); ff(&k.e, &["-f", "lavfi", "-i", "color=red:s=320x180:r=25:d=40", "-pix_fmt", "yuv420p"], &red);
+    let part = |start: f64, dur: f64| Song { path: song.to_string_lossy().into(), dur, start, full: 30.0 };
+    let make = |name: &str, dur: f64, songs: Vec<Song>| { let i = Item { dur, ..k.e.video(&red, false).unwrap().unwrap() }; k.e.make(&Project { items: vec![i], songs, volume: 1.0, folder: k.t.join(name).to_string_lossy().into(), name: name.into() }, &mut |_, _| {}, &AtomicBool::new(false)).unwrap() };
+    let hears = |f: &Path, at: f64, hz: u32| for x in [300, 1000, 3000] { let l = tone(&k.e, f, x, at); assert!(if x == hz { l > -35.0 } else { l < -45.0 }, "{x} Hz at {at}: {l}, expected {hz}"); };
+    // only the middle, over and over
+    let f = make("middle", 25.0, vec![part(11.0, 8.0)]); for at in [1.0, 5.0, 11.0, 17.0, 21.0] { hears(&f, at, 1000); }
+    // the high part, then the low one: a 2 second blend, and the list starts over after 8 + 8 seconds
+    let f = make("two", 22.0, vec![part(20.0, 10.0), part(0.0, 10.0)]); hears(&f, 5.0, 3000); hears(&f, 12.0, 300); hears(&f, 18.5, 3000);
+    // a song cut in two and left that way sounds like before the cut: no blend, nothing lost
+    let f = make("cut", 28.0, vec![part(0.0, 10.0), part(10.0, 20.0)]); hears(&f, 9.4, 300); hears(&f, 10.1, 1000); hears(&f, 19.4, 1000); hears(&f, 20.1, 3000);
+    assert!(k.e.wave(&song).unwrap().exists());
 }
 
 #[test]

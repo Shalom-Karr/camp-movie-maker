@@ -34,7 +34,7 @@ async function lookForUpdate(asked) {
   let u; const look = () => T.updater.check(); try { u = asked ? await busy('Looking for a new version...', () => look().catch(() => 'no')) : await look(); } catch { return; }
   if (u === 'no') return say('Could not look for a new version', 'Check the internet connection and try again later.'); const have = await T.app.getVersion();
   if (!u) return asked && say('You have the newest version', `This is version ${have}.`);
-  if (!asked && u.version === later) return; if (document.querySelector('dialog[open]') || !$('busy').hidden) return setTimeout(() => lookForUpdate(asked), 60000); offer(u, have);
+  if (!asked && u.version === later) return; if (document.querySelector('dialog[open]') || !$('busy').hidden || big) return setTimeout(() => lookForUpdate(asked), 60000); offer(u, have);
 }
 function offer(u, have) {
   const d = $('newBox'), dirty = unsaved(); stopPlay(); $('newAsk').hidden = false; $('newWork').hidden = true; $('newText').textContent = `Version ${u.version} is ready. You have ${have}.${dirty ? ' Save your movie first, then the update starts.' : ''}`; $('newNotes').textContent = u.body || '';

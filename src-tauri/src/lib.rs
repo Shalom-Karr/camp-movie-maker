@@ -31,7 +31,7 @@ async fn read_videos(app: State<'_, App>, paths: Vec<PathBuf>, sound: bool) -> R
 async fn read_songs(app: State<'_, App>, paths: Vec<PathBuf>) -> Result<Vec<Song>, String> {
     work(&app, move |e| {
         let mut out = vec![];
-        for p in paths { let i = e.probe(&p)?; if i.audio && i.dur >= 5.0 { out.push(Song { path: p.to_string_lossy().into_owned(), dur: i.dur }); } }
+        for p in paths { let i = e.probe(&p)?; if i.audio && i.dur >= 5.0 { out.push(Song { path: p.to_string_lossy().into_owned(), dur: i.dur, start: 0.0, full: i.dur }); } }
         Ok(out)
     }).await
 }
@@ -54,6 +54,9 @@ async fn title_image(app: State<'_, App>, png: String) -> Result<PathBuf, String
 
 #[tauri::command]
 async fn thumb(app: State<'_, App>, path: PathBuf, at: f64) -> Result<PathBuf, String> { work(&app, move |e| e.thumb(&path, at)).await }
+
+#[tauri::command]
+async fn wave(app: State<'_, App>, path: PathBuf) -> Result<PathBuf, String> { work(&app, move |e| e.wave(&path)).await }
 
 #[tauri::command]
 async fn make_movie(handle: AppHandle, app: State<'_, App>, project: Project) -> Result<PathBuf, String> {
@@ -174,7 +177,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| if let tauri::WindowEvent::Destroyed = e { w.state::<App>().stop.store(true, Ordering::SeqCst); })
-        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, title_image, thumb, make_movie, stop_movie, load_project, save_project, save_file, open_file, started_with, looks_for_updates, show_autosaves, find_files, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
+        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, title_image, thumb, wave, make_movie, stop_movie, load_project, save_project, save_file, open_file, started_with, looks_for_updates, show_autosaves, find_files, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
         .run(tauri::generate_context!())
         .expect("the window could not open");
 }

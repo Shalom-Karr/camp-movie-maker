@@ -226,7 +226,12 @@ impl Part<'_> {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Song { pub path: String, pub dur: f64 }
+/// dur = how much of it is used, from start on; full = the whole file (0 in lists from before 1.6).
+pub struct Song { pub path: String, pub dur: f64, #[serde(default)] pub start: f64, #[serde(default)] pub full: f64 }
+impl Song {
+    /// Songs blend for 2 seconds; two parts that belong together just go on. ui/songs.js counts the same way.
+    fn overlap(&self, next: &Song) -> f64 { if self.path == next.path && (self.start + self.dur - next.start).abs() < 0.05 { 0.0 } else { 2.0 } }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Project { pub items: Vec<Item>, pub songs: Vec<Song>, pub volume: f64, pub folder: String, pub name: String }
 #[derive(Debug, Default)]
@@ -350,6 +355,16 @@ impl Engine {
         Err("no picture".into())
     }
 
+    /// A picture of how loud a sound file is from start to end.
+    pub fn wave(&self, p: &Path) -> Res<PathBuf> {
+        let m = fs::metadata(p).map_err(err)?;
+        let out = self.data.join("thumbs").join(hash((p, m.len(), m.modified().ok(), "wave")) + ".png");
+        if out.exists() { return Ok(out); }
+        fs::create_dir_all(out.parent().unwrap()).map_err(err)?;
+        let ok = self.cmd().args(["-y", "-v", "error", "-i"]).arg(p).args(["-filter_complex", "[0:a:0]aformat=channel_layouts=mono,showwavespic=s=1000x100:colors=#57c99a:scale=sqrt", "-frames:v", "1"]).arg(&out).status().map_err(err)?.success();
+        if ok && out.exists() { Ok(out) } else { Err("no picture".into()) }
+    }
+
     /// The videos in a folder, plus notes about anything unusual. With a setup file: its order, sound and title blocks (path is empty until the window draws them). Without: by name, each with its own sound.
     pub fn arrange(&self, folder: &Path, setup: Option<&Setup>) -> Res<(Vec<Item>, Vec<String>)> {
         let mut files = vec![];
@@ -443,13 +458,21 @@ impl Engine {
         let mut result = plain.clone();
         if !p.songs.is_empty() {
             if let Some(b) = p.songs.iter().find(|x| x.dur < 5.0) { return Err(format!("This song is shorter than 5 seconds: {}", b.path)); }
-            let (mut used, mut have) = (vec![], 0.0);
-            while have < n + 3.0 { let g = &p.songs[used.len() % p.songs.len()]; have += g.dur - 2.0; used.push(g); }
-            let mut f: Vec<String> = (0..used.len()).map(|i| format!("[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo[s{i}]")).collect(); let mut cur = "[s0]".to_string();
-            for i in 1..used.len() { f.push(format!("{cur}[s{i}]acrossfade=d=2:c1=tri:c2=tri[m{i}]")); cur = format!("[m{i}]"); }
+            let (many, mut used, mut have) = (p.songs.len(), 0, 0.0); // how many songs it takes, starting over at the end of the list
+            while have < n + 3.0 { let g = &p.songs[used % many]; have += g.dur - g.overlap(&p.songs[(used + 1) % many]); used += 1; }
+            let mut f: Vec<String> = p.songs.iter().enumerate().take(used).map(|(k, g)| {
+                let turns: Vec<_> = (k..used).step_by(many).map(|i| format!("[s{i}]")).collect();
+                format!("[{k}:a:0]aresample=48000,aformat=channel_layouts=stereo,atrim=start={}:duration={},asetpts=PTS-STARTPTS,asplit={}{}", g.start, g.dur, turns.len(), turns.concat())
+            }).collect();
+            let mut cur = "[s0]".to_string();
+            for i in 1..used {
+                let join = if p.songs[(i - 1) % many].overlap(&p.songs[i % many]) == 0.0 { "concat=n=2:v=0:a=1" } else { "acrossfade=d=2:c1=tri:c2=tri" };
+                f.push(format!("{cur}[s{i}]{join}[m{i}]")); cur = format!("[m{i}]");
+            }
             f.push(format!("{cur}atrim=0:{n},afade=t=in:d=0.5,afade=t=out:st={}:d=3[bed]", (n - 3.0).max(0.0)));
-            let mut x: Vec<String> = used.iter().flat_map(|g| ["-i".to_string(), g.path.clone()]).collect();
-            x.extend(args(&["-filter_complex", &f.join(";"), "-map", "[bed]", "-c:a", "aac", "-b:a", "192k", &music]));
+            let mut x: Vec<String> = p.songs.iter().take(used).flat_map(|g| ["-i".to_string(), g.path.clone()]).collect();
+            let plan = work.join("music.txt"); fs::write(&plan, f.join(";\n")).map_err(err)?; // a short part that plays many times is too long for a command line
+            x.extend(args(&["-/filter_complex", &s(&plan), "-map", "[bed]", "-c:a", "aac", "-b:a", "192k", &music]));
             self.run(&x, &mut |t| say("Adding the music", 90.0 + 5.0 * (t / n).min(1.0)), stop)?;
             // the music goes quiet by itself wherever a day keeps its own sound
             let mix = format!("[0:a]asplit=2[camp][key];[1:a]volume={:.2},apad[bed];[bed][key]sidechaincompress=threshold=0.015:ratio=14:attack=150:release=700[low];[camp][low]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=0[a]", p.volume.clamp(0.0, 1.0));

@@ -1,5 +1,9 @@
 # Changes
 
+## 1.6.0
+- Watch the preview on the full screen.
+- Use only a part of a song, or cut a song in pieces.
+
 ## 1.5.0
 - The program updates itself: it tells you when there is a new version.
 - Save a movie as a .skvid file and open it again with a double-click. Every change is also saved by itself, with its time.

@@ -77,7 +77,7 @@ function draw() {
 }
 function buttons() {
   const i = S.items[sel], n = S.items.length, l = chosen(), v = l.filter(x => x.kind === 'video'), on = v.some(x => x.sound), more = l.length > 1 ? ` (${l.length})` : '';
-  $('undo').disabled = !back.length; $('redo').disabled = !ahead.length; for (const b of ['export', 'play', 'prev', 'next', 'seek', 'cut', 'before', 'after', 'all', 'zoom']) $(b).disabled = !n;
+  $('undo').disabled = !back.length; $('redo').disabled = !ahead.length; for (const b of ['export', 'full', 'play', 'prev', 'next', 'seek', 'cut', 'before', 'after', 'all', 'zoom']) $(b).disabled = !n;
   $('left').disabled = !i || sel === 0; $('right').disabled = !i || sel === n - 1; $('remove').disabled = !i; $('edit').disabled = l.length !== 1 || i?.kind !== 'block'; $('sound').disabled = !v.length;
   $('sound').innerHTML = on ? icon('quiet') + `<span>Turn sound off${more}</span>` : icon('sound') + `<span>Turn sound on${more}</span>`; $('remove').lastChild.textContent = 'Remove' + more;
   const c = S.items.filter(x => x.kind === 'video').length; $('total').textContent = n ? `${detailed() ? '' : `${c} video${c === 1 ? '' : 's'}, `}movie length ${clock(total())}` : '';
@@ -138,9 +138,9 @@ function drawLibrary() {
 function drawSongs() {
   $('volume').value = S.volume * 100;
   $('songList').replaceChildren(...S.songs.map((s, n) => {
-    const r = el('div', 'song', `<span></span><small class="dim">${clock(s.dur)}</small><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [u, d, x] = r.querySelectorAll('button');
+    const r = el('div', 'song', `<span></span><small class="dim">${songTime(s)}</small><button>${icon('cut')}Use a part</button><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [p, u, d, x] = r.querySelectorAll('button');
     r.querySelector('span').textContent = r.title = file(s.path); u.disabled = !n; d.disabled = n === S.songs.length - 1;
-    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => change('Removed the song ' + file(s.path), () => S.songs.splice(n, 1)); return r;
+    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => removeSong(n); p.onclick = () => songPart(n); return r;
   }));
   $('musicRow').replaceChildren(...(S.songs.length ? S.songs : [null]).map(s => { const b = el('button', '', icon('music') + '<span></span>'); b.querySelector('span').textContent = s ? file(s.path) : 'No music yet. Add songs'; b.onclick = () => tab('music'); return b; }));
 }
@@ -168,8 +168,8 @@ $('blockForm').onsubmit = async e => {
   editing = -1; $('top').value = $('big').value = ''; $('blockForm').querySelector('button').innerHTML = icon('plus') + 'Add to the movie'; view();
 };
 onkeydown = e => {
-  if (e.target.matches('input:not([type=range]), select, textarea') || document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase();
-  if (e.ctrlKey && k === 'z') $('undo').click(); else if (e.ctrlKey && k === 'y') $('redo').click(); else if (k === 'delete') $('remove').click(); else if (k === ' ') $('play').click(); else if (!detailed()) return; else if (e.ctrlKey && k === 'a') $('all').click(); else if (e.ctrlKey && k === 'c') copyClips(); else if (e.ctrlKey && k === 'v') pasteClips(); else if (!e.ctrlKey && k === 's') $('cut').click();
+  if (e.target.matches('input:not([type=range]), select, textarea') || document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase(); if (big) return bigKeys(e, k);
+  if (e.ctrlKey && k === 'z') $('undo').click(); else if (e.ctrlKey && k === 'y') $('redo').click(); else if (k === 'delete') $('remove').click(); else if (k === ' ') $('play').click(); else if (k === 'f11' || (k === 'f' && !e.ctrlKey)) full(true); else if (!detailed()) return; else if (e.ctrlKey && k === 'a') $('all').click(); else if (e.ctrlKey && k === 'c') copyClips(); else if (e.ctrlKey && k === 'v') pasteClips(); else if (!e.ctrlKey && k === 's') $('cut').click();
   else if ((k === 'arrowleft' || k === 'arrowright') && !e.target.matches('input')) { stopPlay(); seekTo(here() + (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 1 : STEP)); } else return; e.preventDefault();
 };
 
