@@ -1,1 +1,1 @@
-{ "identifier": "main", "windows": ["main"], "permissions": ["core:default", "core:window:allow-close", "core:window:allow-destroy", "core:window:allow-set-title", "core:window:allow-set-fullscreen", "dialog:default", "updater:default"] }
+{ "identifier": "main", "windows": ["main"], "permissions": ["core:default", "core:window:allow-close", "core:window:allow-destroy", "core:window:allow-set-title", "core:window:allow-set-fullscreen", "core:webview:allow-set-webview-zoom", "dialog:default", "updater:default"] }

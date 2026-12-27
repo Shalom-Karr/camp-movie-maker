@@ -23,9 +23,18 @@ async function openFile(path) {
 }
 const pickFile = async () => { const f = await dlg({ title: 'Open a movie', filters: [{ name: 'Camp Movie Maker movie', extensions: ['skvid'] }] }); if (f) openFile(f); };
 async function newMovie() { if (!await safe('Save this movie before starting a new one?')) return; stopPlay(); label = 'Started a new movie'; Object.assign(S, { items: [], media: [], songs: [], file: '', savedAs: 0, from: '', name: S.setup?.name || 'My movie' }); back = []; ahead = []; sel = 0; picked = new Set([0]); measure(); show(0); draw(); }
-$('file').onclick = () => { const r = $('file').getBoundingClientRect(), none = !S.items.length; menu(r.left, r.bottom + 4, [['folder', 'Open a movie (.skvid)', pickFile, false, 'Ctrl+O'], ['disk', 'Save', save, none, 'Ctrl+S'], ['disk', 'Save as another file', saveAs, none], ['plus', 'Start a new movie', newMovie, none], null, ['clock', 'Version history', () => $('history').click()], ['folder', 'Show the automatic saves', () => call('show_autosaves')], ['trash', 'Free up space', () => $('space').click()], null, ['down', 'Check for updates', () => lookForUpdate(true)]]); };
+$('file').onclick = () => { const r = $('file').getBoundingClientRect(), none = !S.items.length; menu(r.left, r.bottom + 4, [['folder', 'Open a movie (.skvid)', pickFile, false, 'Ctrl+O'], ['disk', 'Save', save, none, 'Ctrl+S'], ['disk', 'Save as another file', saveAs, none], ['plus', 'Start a new movie', newMovie, none], ['list', 'Use a setup file (.json)', () => $('setup').click()], null, ['clock', 'Version history', () => $('history').click()], ['folder', 'Show the automatic saves', () => call('show_autosaves')], ['trash', 'Free up space', () => $('space').click()], null, ['small', 'Make everything smaller', () => resize(-0.1), false, 'Ctrl -'], ['full', 'Make everything bigger', () => resize(0.1), false, 'Ctrl +'], null, ['down', 'Check for updates', () => lookForUpdate(true)]]); };
 addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (!e.ctrlKey || !['s', 'o'].includes(k)) return; e.preventDefault(); e.stopImmediatePropagation(); if (document.querySelector('dialog[open]')) return; if (k === 'o') pickFile(); else if (S.items.length) save(); }, true);
 T.window.getCurrentWindow().onCloseRequested(async e => { e.preventDefault(); const work = $('exportBox').open && !$('working').hidden; if (document.querySelector('dialog[open]') && !work) document.querySelectorAll('dialog[open]:not(#keepBox)').forEach(d => d.close()); if (work && !await say('The movie is still being made', 'Closing the program stops it.', true)) return; if (await safe('Save this movie as a .skvid file before closing? You can open it again later.')) { clearTimeout(draw.t); await keep(); T.window.getCurrentWindow().destroy(); } });
+// ---- a small screen gets everything a bit smaller, so it all fits; the person can change the size too
+let taste = Math.max(-0.4, Math.min(0.6, +localStorage.taste || 0)), scale = 1;
+async function fit() {
+  const w = T.window.getCurrentWindow(), [s, dots] = await Promise.all([w.innerSize(), w.scaleFactor()]); if (!s.width || !s.height) return; // minimized
+  const z = Math.max(0.4, Math.min(1, s.width / dots / 1100, s.height / dots / 680) + taste); if (Math.abs(z - scale) > 0.005) { scale = z; await T.webview.getCurrentWebview().setZoom(z); }
+}
+function resize(by) { taste = by ? Math.round(10 * Math.max(-0.4, Math.min(0.6, taste + by))) / 10 : 0; localStorage.taste = taste; return fit(); }
+addEventListener('resize', () => { clearTimeout(fit.t); fit.t = setTimeout(fit, 100); }); addEventListener('keydown', e => { const by = { '-': -0.1, '=': 0.1, '+': 0.1, 0: 0 }[e.key]; if (e.ctrlKey && by !== undefined) { e.preventDefault(); resize(by); } });
+
 T.event.listen('open-file', ({ payload }) => openFile(payload));
 
 // ---- updates: signed releases on GitHub, checked and installed by Tauri's updater
@@ -60,7 +69,7 @@ async function findIn(folder, gone) {
 }
 
 (async () => {
-  tab('videos'); view(); const old = await call('load_project'); if (old) Object.assign(S, old); if (!S.folder) S.folder = await call('default_folder'); setMode(); draw();
+  await fit().catch(() => {}); tab('videos'); view(); const old = await call('load_project'); if (old) Object.assign(S, old); if (!S.folder) S.folder = await call('default_folder'); setMode(); draw();
   if (S.items.length) { await redraw(S.items); draw(); }
   const first = await call('started_with'); document.body.dataset.ready = 1; if (first && first !== S.file) await openFile(first); else await missing();
   if (await call('looks_for_updates')) { lookForUpdate(); setInterval(lookForUpdate, 6 * 3600e3); }

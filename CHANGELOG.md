@@ -1,5 +1,9 @@
 # Changes
 
+## 1.6.1
+- Everything fits on a small screen. File > Make everything smaller or bigger changes the size.
+- Use a setup file is also in the File menu and under Title blocks.
+
 ## 1.6.0
 - Watch the preview on the full screen.
 - Use only a part of a song, or cut a song in pieces.

@@ -52,6 +52,8 @@ Only `name`, `weeks`, `days` and each day's `title` are needed. A video belongs 
 
 **File > Save** (Ctrl+S) writes a `.skvid` file with the whole movie list: order, cuts, words, music and all. Double-click it to open it again, or keep several for different versions. It does not contain the videos; if they moved or it is opened on another computer, the program asks for the folder they are in now. Closing the program with unsaved changes asks first.
 
+**Small screens**: everything gets smaller by itself so it fits. **File > Make everything smaller** or **bigger** (Ctrl - and Ctrl +) changes the size, and Ctrl 0 puts it back.
+
 **Version history** lists every change with its time. Each one is also a `.skvid` file, named by date and time, in `Documents\Camp Movie Maker\Auto saves`. **Go back to this** brings the list back to that moment, and Undo reverses it. The newest 400 versions are kept.
 
 **Updates**: the program looks for a new version when it starts and every 6 hours, and asks before it updates. **File > Check for updates** looks right away. Versions before 1.5.0 have to be updated by hand once.

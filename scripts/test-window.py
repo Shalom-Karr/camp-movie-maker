@@ -40,6 +40,11 @@ try:
         names = lambda: pg.eval_on_selector_all('.tile .name', 'e => e.map(x => x.textContent)')
         shot = lambda n: shots and (shots.mkdir(parents=True, exist_ok=True), pg.screenshot(path=shots / f'{part}-{n}.png'))
         until('document.body && document.body.dataset.ready')
+        if part == 'simple':   # a 1366x768 laptop set to 150%: the real window, before Playwright changes sizes
+            for w, h in ((911, 460), (1700, 900)):
+                pg.evaluate("([width, height]) => call('test_size', { width, height })", [w, h]); time.sleep(1); s = pg.evaluate('[scale, innerWidth, innerHeight]'); check(f'window of {w}x{h} shows everything {s}', s[1] >= 1090 and s[2] >= 670 and pg.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight') and (s[0] == 1) == (w > 1100)); shot(f'0-{w}')
+            pg.evaluate("call('test_size', { width: 1067, height: 600 })"); time.sleep(0.5)
+        pg.evaluate('(async () => { window.fit = async () => {}; await T.webview.getCurrentWebview().setZoom(1) })()')   # Playwright's mouse does not know about the zoom
         if part == 'simple':
             shot('1-empty'); check('starts empty, with no camp built in', not names() and pg.locator('#export').is_disabled() and pg.locator('#blockGrid .card').count() == 0 and pg.evaluate('S.name') == 'My movie')
             (T / 'bad.json').write_text('{"name": "x"}'); pg.evaluate('f => { useSetup(f) }', str(T / 'bad.json')); pg.wait_for_selector('#msg[open]'); check('a wrong setup file is refused', 'not a setup file' in pg.inner_text('#msg div >> nth=0') and pg.evaluate('S.setup') is None); pg.click('#msg .yes')

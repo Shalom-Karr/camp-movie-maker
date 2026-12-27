@@ -108,6 +108,13 @@ fn is_skvid(p: &Path) -> bool { p.extension().is_some_and(|e| e.eq_ignore_ascii_
 #[tauri::command]
 fn looks_for_updates() -> bool { std::env::var_os("CAMP_MOVIE_DATA").is_none() }
 
+/// Only for the window test: another window size, in the points the page counts in.
+#[tauri::command]
+fn test_size(w: tauri::WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    if looks_for_updates() { return Err("only for tests".into()); }
+    w.set_size(tauri::LogicalSize::new(width, height)).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn show_autosaves(app: State<'_, App>) -> Result<(), String> {
     std::fs::create_dir_all(&app.store.autosaves).and_then(|_| std::process::Command::new("explorer.exe").arg(&app.store.autosaves).spawn()).map(|_| ()).map_err(|e| e.to_string())
@@ -177,7 +184,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| if let tauri::WindowEvent::Destroyed = e { w.state::<App>().stop.store(true, Ordering::SeqCst); })
-        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, title_image, thumb, wave, make_movie, stop_movie, load_project, save_project, save_file, open_file, started_with, looks_for_updates, show_autosaves, find_files, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
+        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, title_image, thumb, wave, make_movie, stop_movie, load_project, save_project, save_file, open_file, started_with, looks_for_updates, test_size, show_autosaves, find_files, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
         .run(tauri::generate_context!())
         .expect("the window could not open");
 }

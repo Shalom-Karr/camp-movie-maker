@@ -132,7 +132,7 @@ function wordCard({ top = '', title: main }) { // a title block from the setup f
 }
 function drawLibrary() {
   $('videoGrid').replaceChildren(...S.media.map(card)); const s = S.setup, words = s ? [...s.weeks.flatMap(w => [...(w.title ? [{ title: w.title }] : []), ...w.days]), ...(s.closing ? [s.closing] : [])] : [];
-  $('blockHead').hidden = !words.length; $('blockGrid').replaceChildren(...words.map(wordCard)); $('noSetup').hidden = !s;
+  $('blockHead').hidden = !words.length; $('blockGrid').replaceChildren(...words.map(wordCard)); $('noSetup').hidden = !s; $('blockSetup').hidden = !!s;
   $('setupLine').textContent = s ? `Set up for ${s.name}. Picking a folder puts the days in order, with title blocks between them.` : 'Videos go in order by name. A setup file can also add the order, title blocks and sound of a whole camp.';
 }
 function drawSongs() {
@@ -152,7 +152,7 @@ const dlg = T.dialog.open, list = r => r ? [].concat(r) : [];
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.tab));
 $('folder').onclick = async () => { const f = await dlg({ directory: true, title: 'Pick the folder with the videos' }); if (f && (!S.items.length || await say('Start the list over?', 'This replaces the movie list with the videos in that folder. You can undo it.', true))) loadFolder(f); };
 $('setup').onclick = async () => { const f = await dlg({ title: 'Pick the setup file', filters: [{ name: 'Setup file', extensions: ['json'] }] }); if (f) useSetup(f); };
-$('noSetup').onclick = () => { S.setup = null; draw(); if (!S.items.length) show(0); };
+$('setup2').onclick = () => $('setup').click(); $('noSetup').onclick = () => { S.setup = null; draw(); if (!S.items.length) show(0); };
 $('addVideos').onclick = async () => { const p = list(await dlg({ multiple: true, title: 'Pick videos', filters: [{ name: 'Videos', extensions: VIDEO }] })); if (p.length) addVideos(p); };
 $('addSongs').onclick = async () => { const p = list(await dlg({ multiple: true, title: 'Pick songs', filters: [{ name: 'Songs', extensions: SONG }] })); if (p.length) addSongs(p); };
 $('volume').oninput = () => { S.volume = $('volume').value / 100; tune(); }; $('volume').onchange = () => { label = 'Music volume'; draw(); };
