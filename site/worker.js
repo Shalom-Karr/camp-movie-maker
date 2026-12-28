@@ -32,6 +32,17 @@ async function inbox(req, env, url) {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Feedback inbox</title><link rel="stylesheet" href="/style.css"><main class="inbox"><p><a href="/">‹ Camp Movie Maker</a></p><h1>Feedback inbox</h1><p>${open} open, ${results.length - open} done</p>${rows || '<p>Nothing yet.</p>'}</main></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'" } });
 }
 
+async function forAI(req, env) { // the guide for people; ai.txt alone is for the AI
+  const guide = await (await env.ASSETS.fetch(new URL('/ai.txt', req.url))).text();
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Edit a movie with an AI - Camp Movie Maker</title><meta name="description" content="How an AI such as ChatGPT or Claude can edit a Camp Movie Maker movie, and the file format it uses."><link rel="stylesheet" href="/style.css"></head><body>
+<nav><b>Camp Movie Maker</b><a href="/">Home</a><a href="/#feedback">Send feedback</a><a href="https://github.com/${REPO}">Source code</a></nav>
+<main class="guide"><h1>Edit your movie with an AI</h1>
+<ol><li>In the program, open the movie and click <b>File</b>, then <b>Change it with an AI</b>.</li><li>Click <b>Copy it</b> and paste it in a chat with ChatGPT, Claude, Gemini or another AI. Or save it as a file and attach that.</li><li>Write what to change, for example: "Put the pool videos first, and make a title block for every day."</li><li>Copy the AI's answer, paste it in the same window of the program, and click <b>Use its changes</b>.</li></ol>
+<p>The program checks the answer before it changes anything, and <b>Undo</b> takes all of it back. The AI gets the names of your clips and songs, the words and the times. It does not get the videos.</p>
+<p>This needs version 1.8.0 or newer. <a href="/download">Download the newest version</a></p>
+<h2>The instructions for the AI</h2><p>They are already inside what you copy. An AI can also read them at <a href="/ai.txt">video-tool.shalomkarr.com/ai.txt</a>.</p><pre tabindex="0">${safe(guide)}</pre></main></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'self'; frame-ancestors 'none'" } });
+}
+
 async function download() { // the newest installer, whatever its version
   const all = `https://github.com/${REPO}/releases/latest`;
   try {
@@ -45,6 +56,7 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/api/feedback') return req.method === 'OPTIONS' ? new Response(null, { status: 204, headers: CORS }) : req.method === 'POST' ? save(req, env) : json(405, { error: 'POST only' });
     if (url.pathname === '/inbox') return inbox(req, env, url);
+    if (url.pathname === '/ai') return forAI(req, env);
     if (url.pathname === '/download') return download();
     return env.ASSETS.fetch(req);
   },

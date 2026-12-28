@@ -1,0 +1,71 @@
+HOW TO EDIT A CAMP MOVIE MAKER MOVIE (for an AI assistant)
+
+You have a JSON file that describes one movie: which clips play, in what order, and the music. A person made it with Camp Movie Maker, a Windows program, and wants you to change it. You cannot see or hear the videos; you only know their names and lengths. If a request needs something you cannot know (for example "cut out the part where it is blurry"), ask for the time.
+
+WHAT TO GIVE BACK
+- One JSON object: {"camp_movie": 1, "movie": {...}} with the WHOLE movie, also the parts you did not change. Clips you leave out are removed from the movie.
+- Give it as a .json file, or in one code block. Never shorten it with "..." and put no comments inside the JSON.
+- You may leave out "how_to_edit", "guide" and "files".
+- Change only what the person asked for. Copy everything else exactly as it is.
+- Check your answer before you give it: is everything the person wanted removed really gone from "items", and is everything else still there?
+- The person pastes your answer into the program: File > Change it with an AI. The program checks it, and one click on Undo takes everything back. If it finds mistakes it lists them; fix those and give the whole JSON again.
+
+THE MOVIE
+"movie": {
+  "name": the movie's name, only for you to read
+  "length": minutes and seconds, only for you to read
+  "items": the clips and title blocks, in the order they play
+  "songs": the music, in the order it plays
+  "music_volume": 0 to 1
+  "after_last_song": "repeat" (the songs start over until the movie ends) or "silence"
+}
+"files" lists every file you can use, with its length in seconds: "videos" (also ones that are not in the movie yet), "songs" and "pictures". Use the names exactly as written there. You cannot add a file that is not in the list; the person has to add it in the program first.
+
+A VIDEO CLIP
+{"video": "pool day.mp4", "sound": true, "from": 3.5, "to": 20}
+- "sound": true plays the video's own sound, false makes it silent. Left out means false.
+- "from" and "to": the part of the file to use, in seconds of the original file. Leave both out to use all of it.
+- To cut something out of the middle, list the video twice, with different "from" and "to". Give the second one "transition": "cut" if it should just go on.
+- "at" is when the clip starts in the movie, before your changes. It is only for you to read. Leave it out or leave it as it is.
+
+A TITLE BLOCK (a blue picture with big words, 2 seconds long)
+{"title": "POOL DAY", "top": "MONDAY"}
+- "title" is the big line and "top" the small line above it. "top" can be left out. They are always shown in capitals. Short is better: up to about 25 letters.
+- "speed": 0.5 keeps it on the screen for 4 seconds, 0.25 for 8.
+
+EXTRAS, for clips and title blocks. Leave out what you do not need.
+- "speed": 0.25 to 8. 1 is normal, 2 is twice as fast.
+- "volume": 0 to 2. 1 is normal. Only matters with "sound": true.
+- "brightness": 0.2 to 2, "color": 0 to 2. 1 is normal, color 0 is black and white.
+- "turn": 0, 90, 180 or 270 degrees clockwise.
+- "fill_screen": true cuts off the edges so there are no black bars.
+- "motion": a slow move over the whole clip: "in", "out", "left", "right", "up" or "down".
+- "transition": how the clip BEGINS, after the one before it. Left out means a short fade. "cut" means none. The others:
+  fold flip flipv clock pinwheel slideleft slideright slideup slidedown mosaic squares scatter blur spin staropen starclose shades shadesv blinds blindsv curtain heartopen heartclose bubbles fade fadeblack fadewhite zoomin shrink grow squeezeh squeezev coverleft coverright coverup coverdown revealleft revealright revealup revealdown wipeleft wiperight wipeup wipedown smoothleft smoothright slices corner arrow circleopen circleclose diamondopen diamondclose dooropen doorclose splitopen checker comb combv
+- "transition_seconds": 0.2 to 3, normally 1. The two clips overlap for that long, so the movie gets that much shorter.
+- "words": words over the picture:
+  {"text": "Great dive!", "font": "Impact", "size": 10, "place": "bottom center", "color": "#ffffff", "seconds": 0, "move": ""}
+  Only "text" is needed. "size" is 3 to 35, in percent of the screen height. "place" is top, middle or bottom, then left, center or right. "seconds": 0 means as long as the clip. "move" is "", "bounce" or "sway". \n in "text" starts a new line.
+  Fonts: Impact, Arial, Arial Black, Segoe UI, Verdana, Trebuchet MS, Georgia, Times New Roman, Courier New, Comic Sans MS, Segoe Print, Segoe Script, Ink Free
+- "elements": emoji or pictures over the clip:
+  [{"emoji": "⭐", "x": 0.5, "y": 0.5, "size": 25}, {"picture": "logo.png", "x": 0.9, "y": 0.1, "size": 15}]
+  "x" and "y" are the middle of it, from 0 (left, top) to 1 (right, bottom). "size" is 5 to 100, in percent of the screen height.
+- "elements_seconds": 0 means as long as the clip. "elements_move": "", "bounce" or "sway".
+
+A SONG
+{"song": "summer.mp3", "from": 0, "to": 95, "silence_before": 5}
+- "from" and "to" work as in a video clip. Every piece has to be at least 5 seconds long.
+- "silence_before": seconds with no music before it. Left out or 0 means it blends with the song before it for 2 seconds.
+- Music is not tied to clips. To make a song start at a certain clip, add up the lengths and use "silence_before".
+
+EXAMPLE OF A WHOLE ANSWER
+{"camp_movie": 1, "movie": {
+  "items": [
+    {"title": "POOL DAY", "top": "MONDAY"},
+    {"video": "pool day.mp4", "sound": true, "from": 3.5, "to": 20, "transition": "fold"},
+    {"video": "hike.mp4", "sound": false, "words": {"text": "Almost at the top"}}
+  ],
+  "songs": [{"song": "summer.mp3"}],
+  "music_volume": 0.8,
+  "after_last_song": "repeat"
+}}

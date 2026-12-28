@@ -1,5 +1,10 @@
 # Changes
 
+## 1.8.0
+- File > Change it with an AI: copy the movie or save it as a file, give it to an AI such as ChatGPT or Claude, say what to change, and paste its answer back. The program checks the answer first, and Undo takes all of it back.
+- The instructions for the AI are inside the file, and at https://video-tool.shalomkarr.com/ai
+- Undo also works for the music volume.
+
 ## 1.7.1
 - Drag a song on the timeline, or drag its ends. Everything else stays where it is, and the space in between has no music.
 - Right click a song to pause the music there or to leave a space without music.

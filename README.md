@@ -53,6 +53,8 @@ Only `name`, `weeks`, `days` and each day's `title` are needed. A video belongs 
 
 **File > Save** (Ctrl+S) writes a `.skvid` file with the whole movie list: order, cuts, words, music and all. Double-click it to open it again, or keep several for different versions. It does not contain the videos; if they moved or it is opened on another computer, the program asks for the folder they are in now. Closing the program with unsaved changes asks first.
 
+**File > Change it with an AI** gives the movie to an AI as JSON text, with the instructions inside, and takes the changed text back. The AI gets names, words and times, never videos or folder names (a folder's name only when two files are called the same). The answer is checked before anything changes, and Undo takes it back. The format is explained at [video-tool.shalomkarr.com/ai](https://video-tool.shalomkarr.com/ai) ([plain text](https://video-tool.shalomkarr.com/ai.txt)).
+
 **Small screens**: everything gets smaller by itself so it fits. **File > Make everything smaller** or **bigger** (Ctrl - and Ctrl +) changes the size, and Ctrl 0 puts it back.
 
 **Version history** lists every change with its time. Each one is also a `.skvid` file, named by date and time, in `Documents\Camp Movie Maker\Auto saves`. **Go back to this** brings the list back to that moment, and Undo reverses it. The newest 400 versions are kept.
@@ -79,7 +81,7 @@ python ../scripts/test-window.py         # clicks through the real window (needs
 - `src-tauri/src/blends.rs`: the transitions for ffmpeg; `ui/blends.js` is the same list for the preview.
 - `site/`: video-tool.shalomkarr.com, with the download link and the feedback inbox (Cloudflare Worker and D1).
 - `src-tauri/src/lib.rs`: the commands the window calls.
-- `ui/`: the window. `block.js` draws title blocks, `player.js` plays the list, `detail.js` is detailed mode, `files.js` saves and opens. `measure` in `player.js` and `pieces` in `engine.rs` must count time the same way.
+- `ui/`: the window. `block.js` draws title blocks, `player.js` plays the list, `detail.js` is detailed mode, `files.js` saves and opens, `ai.js` makes and reads the text for an AI (`site/public/ai.txt` explains that format; change both together). `measure` in `player.js` and `pieces` in `engine.rs` must count time the same way.
 
 ## Releasing
 

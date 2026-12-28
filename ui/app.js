@@ -23,7 +23,7 @@ function still(top, main, w = 320) { const c = document.createElement('canvas');
 
 // ---- changing the movie
 let label = '';
-const copy = () => JSON.stringify({ items: S.items, songs: S.songs });
+const copy = () => JSON.stringify({ items: S.items, songs: S.songs, volume: S.volume });
 // f changes the list; then (if given) puts the player where it should be, otherwise it stays on the same clip
 function change(what, f, then) {
   const old = copy(), clip = S.items[at], src = video.currentTime, had = chosen(); f(); if (copy() === old) return draw();
@@ -155,7 +155,7 @@ $('setup').onclick = async () => { const f = await dlg({ title: 'Pick the setup 
 $('setup2').onclick = () => $('setup').click(); $('noSetup').onclick = () => { S.setup = null; draw(); if (!S.items.length) show(0); };
 $('addVideos').onclick = async () => { const p = list(await dlg({ multiple: true, title: 'Pick videos', filters: [{ name: 'Videos', extensions: VIDEO }] })); if (p.length) addVideos(p); };
 $('addSongs').onclick = async () => { const p = list(await dlg({ multiple: true, title: 'Pick songs', filters: [{ name: 'Songs', extensions: SONG }] })); if (p.length) addSongs(p); };
-$('volume').oninput = () => { S.volume = $('volume').value / 100; tune(); }; $('volume').onchange = () => { label = 'Music volume'; draw(); };
+let loud = null; $('volume').oninput = () => { loud ??= copy(); S.volume = $('volume').value / 100; tune(); }; $('volume').onchange = () => { if (loud) { back.push(loud); ahead = []; loud = null; } label = 'Music volume'; draw(); };
 $('undo').onclick = () => step(back, ahead); $('redo').onclick = () => step(ahead, back);
 $('left').onclick = () => move([sel], sel - 1); $('right').onclick = () => move([sel], sel + 2); $('remove').onclick = () => { const l = chosen(); if (l.length) change('Removed ' + many(l.length, title(l[0])), () => { sel = Math.min(...picked); S.items = S.items.filter(i => !l.includes(i)); }); }; $('sound').onclick = () => { const v = videos(), on = !v.some(i => i.sound); change('Sound', () => v.forEach(i => i.sound = on)); }; $('edit').onclick = editBlock;
 let editing = -1;

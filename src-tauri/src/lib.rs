@@ -94,6 +94,22 @@ fn save_file(path: PathBuf, project: Value) -> Result<PathBuf, String> {
     store::write_skvid(&path, &project, "", now()).map(|_| path).map_err(|e| format!("It could not be saved there: {e}"))
 }
 
+/// How an AI edits a movie: the same text as video-tool.shalomkarr.com/ai.txt.
+#[tauri::command]
+fn ai_guide() -> &'static str { include_str!("../../site/public/ai.txt") }
+
+/// The movie as text for an AI; always a .json file, so nothing else can be written over.
+#[tauri::command]
+fn save_text(path: PathBuf, text: String) -> Result<PathBuf, String> {
+    let path = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) { path } else { PathBuf::from(format!("{}.json", path.display())) };
+    std::fs::write(&path, text).map(|_| path).map_err(|e| format!("It could not be saved there: {e}"))
+}
+#[tauri::command]
+fn read_text(path: PathBuf) -> Result<String, String> {
+    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > 5_000_000 { return Err("This file is too big to be an answer of an AI.".into()); }
+    std::fs::read_to_string(&path).map_err(|_| "This file is not text.".into())
+}
+
 /// The movie in a .skvid file, and whether that file is one of the automatic saves.
 #[tauri::command]
 fn open_file(app: State<'_, App>, path: PathBuf) -> Result<(Value, bool), String> { Ok((store::read_skvid(&path)?["project"].take(), path.parent() == Some(&app.store.autosaves))) }
@@ -184,7 +200,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| if let tauri::WindowEvent::Destroyed = e { w.state::<App>().stop.store(true, Ordering::SeqCst); })
-        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, title_image, thumb, wave, make_movie, stop_movie, load_project, save_project, save_file, open_file, started_with, looks_for_updates, test_size, show_autosaves, find_files, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
+        .invoke_handler(tauri::generate_handler![load_folder, read_videos, read_songs, read_setup, find_block, new_block, title_image, thumb, wave, make_movie, stop_movie, load_project, save_project, save_file, open_file, ai_guide, save_text, read_text, started_with, looks_for_updates, test_size, show_autosaves, find_files, versions, version, cache_size, clear_cache, exists, default_folder, open_movie])
         .run(tauri::generate_context!())
         .expect("the window could not open");
 }
