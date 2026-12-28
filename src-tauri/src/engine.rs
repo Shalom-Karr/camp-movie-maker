@@ -349,7 +349,7 @@ impl Engine {
 
     /// Keep the drawing of a layer; the same drawing always gets the same name.
     pub fn title_image(&self, png: &[u8]) -> Res<PathBuf> {
-        let p = self.data.join("title blocks").join(hash(png) + ".png");
+        let p = self.data.join("titles").join(hash(png) + ".png");
         if !p.exists() { fs::create_dir_all(p.parent().unwrap()).map_err(err)?; fs::write(&p, png).map_err(err)?; }
         Ok(p)
     }

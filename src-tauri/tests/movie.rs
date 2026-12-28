@@ -103,6 +103,7 @@ fn parts_of_songs() {
     let f = make("space", 38.0, vec![wait(part(0.0, 10.0), 3.0), wait(part(10.0, 10.0), 5.0)]); hears(&f, 1.0, 0); hears(&f, 4.0, 300); hears(&f, 12.0, 300); hears(&f, 15.0, 0); hears(&f, 17.0, 0); hears(&f, 19.0, 1000); hears(&f, 25.0, 1000); hears(&f, 30.0, 300);
     let f = make("end", 20.0, vec![part(0.0, 10.0), wait(part(0.0, 10.0), 36000.0)]); hears(&f, 5.0, 300); hears(&f, 12.0, 0); hears(&f, 18.0, 0);
     assert!(k.e.wave(&song).unwrap().exists());
+    assert!(k.e.title_image(b"x").unwrap().parent().unwrap().ends_with("titles")); // Free up space clears this folder, so no title block may be in it
 }
 
 #[test]
