@@ -19,7 +19,7 @@ async function picture(e, i) {
   if (!thumbs.has(key)) thumbs.set(key, i.kind === 'block' ? still(i.top, i.main) : call('thumb', { path: i.path, at }).then(p => T.core.convertFileSrc(p)).catch(() => ''));
   const u = await thumbs.get(key); if (u) e.style.backgroundImage = `url("${u}")`;
 }
-function still(top, main) { const c = document.createElement('canvas'); c.width = 320; c.height = 180; drawBlock(c, top, main, 1); return c.toDataURL('image/jpeg', 0.9); }
+function still(top, main, w = 320) { const c = document.createElement('canvas'); c.width = w; c.height = w * 9 / 16; drawBlock(c, top, main, 1); return c.toDataURL('image/jpeg', 0.9); }
 
 // ---- changing the movie
 let label = '';
@@ -41,8 +41,8 @@ function insert(new_, where = S.items.length ? sel + 1 : 0) { if (!new_.length) 
 // move some clips so they sit before clip number "to"
 function move(which, to) { const l = which.map(n => S.items[n]); change('Moved', () => { const rest = S.items.filter(i => !l.includes(i)), n = S.items.slice(0, to).filter(i => !l.includes(i)).length, lead = S.items[sel]; rest.splice(n, 0, ...l); S.items = rest; sel = rest.indexOf(l.includes(lead) ? lead : l[0]); }); }
 function remember(items) { for (const i of items) if (i.kind === 'video' && !S.media.some(m => m.path === i.path)) S.media.push({ ...i }); }
-async function redraw(items) { // title blocks that are not drawn on this computer yet
-  const ok = await call('exists', { paths: items.map(i => i.path) }), l = items.filter((i, n) => i.kind === 'block' && !ok[n]);
+async function redraw(items) { // title blocks that are not drawn on this computer yet, or were drawn by 1.6.1 without their words
+  const ok = await call('exists', { paths: items.map(i => i.path) }), l = items.filter((i, n) => i.kind === 'block' && (!ok[n] || /[\\/]blocks[\\/][^\\/]+$/.test(i.path)));
   for (const [n, i] of l.entries()) { const b = await makeBlock(i.top, i.main, `Drawing title block ${n + 1} of ${l.length}...`); if (!b) return; i.path = b.path; if (!i.edit) i.dur = b.dur; }
 }
 async function loadFolder(folder) {
@@ -59,7 +59,7 @@ async function useSetup(path) {
   if (S.from && S.items.length) { if (await say(days, 'Put the videos in its order now? This replaces the movie list. You can undo it.', true)) loadFolder(S.from); } else await say(days, 'Now pick the folder with the videos.');
 }
 async function addVideos(paths) { const v = await busy('Looking at the videos...', () => call('read_videos', { paths, sound: !S.setup })); if (!v) return; remember(v); insert(v); if (v.length < paths.length) await say('Some files were skipped', 'They could not be read as videos.'); }
-async function addSongs(paths) { const v = await busy('Listening to the songs...', () => call('read_songs', { paths })); if (!v) return; change(v.length === 1 ? 'Added the song ' + file(v[0].path) : `Added ${v.length} songs`, () => S.songs.push(...v)); if (v.length < paths.length) await say('Some files were skipped', 'They could not be read as songs.'); }
+async function addSongs(paths) { const v = await busy('Listening to the songs...', () => call('read_songs', { paths })); if (!v) return; change(v.length === 1 ? 'Added the song ' + file(v[0].path) : `Added ${v.length} songs`, () => S.songs = [...S.songs.filter(s => s.gap !== NEVER), ...v]); if (v.length < paths.length) await say('Some files were skipped', 'They could not be read as songs.'); }
 async function makeBlock(top, main, words = 'Drawing the title block...') {
   top = top.trim().toUpperCase(); main = main.trim().toUpperCase(); if (!main) return;
   const old = await call('find_block', { top, main }); if (old) return old;
@@ -138,9 +138,9 @@ function drawLibrary() {
 function drawSongs() {
   $('volume').value = S.volume * 100;
   $('songList').replaceChildren(...S.songs.map((s, n) => {
-    const r = el('div', 'song', `<span></span><small class="dim">${songTime(s)}</small><button>${icon('cut')}Use a part</button><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [p, u, d, x] = r.querySelectorAll('button');
+    const r = el('div', 'song', `<span></span><small class="dim">${s.gap && s.gap !== NEVER ? clock(s.gap) + ' without music, then ' : ''}${songTime(s)}${music[n].at >= total() && S.items.length ? '. Not used: the movie ends before it' : ''}</small><button>${icon('cut')}Use a part</button><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [p, u, d, x] = r.querySelectorAll('button');
     r.querySelector('span').textContent = r.title = file(s.path); u.disabled = !n; d.disabled = n === S.songs.length - 1;
-    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => removeSong(n); p.onclick = () => songPart(n); return r;
+    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => change('Removed the song ' + file(s.path), () => S.songs.splice(n, 1)); p.onclick = () => songPart(n, true); return r;
   }));
   $('musicRow').replaceChildren(...(S.songs.length ? S.songs : [null]).map(s => { const b = el('button', '', icon('music') + '<span></span>'); b.querySelector('span').textContent = s ? file(s.path) : 'No music yet. Add songs'; b.onclick = () => tab('music'); return b; }));
 }

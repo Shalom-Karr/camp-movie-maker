@@ -23,7 +23,8 @@ The switch is at the top. **Simple** has the steps above. **Detailed** adds a ti
 - **Elements**: stickers or your own picture (a logo), dragged to their place on the screen.
 - **Motion**: a slow zoom or move over the clip. Words and elements can bounce or sway.
 - **Right click** a clip to cut it at that spot, copy, paste and everything else. Simple mode has a short right-click menu too.
-- **Right click** a song in the timeline to cut it there or remove what is before or after that spot. A piece is at least 5 seconds long.
+- **Drag** a song in the timeline to move it, or its ends to make it shorter or longer. The space it leaves has no music.
+- **Right click** a song in the timeline to cut it there, pause the music there, or remove what is before or after that spot. A piece is at least 5 seconds long.
 - **Transitions**: 59 of them, such as fold, flip, star, heart, window shades, curtain, blinds, slides and wipes. A transition overlaps two clips, so the movie gets that much shorter.
 
 Going back to Simple keeps everything done in Detailed.

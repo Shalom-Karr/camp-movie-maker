@@ -226,8 +226,18 @@ impl Part<'_> {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
-/// dur = how much of it is used, from start on; full = the whole file (0 in lists from before 1.6).
-pub struct Song { pub path: String, pub dur: f64, #[serde(default)] pub start: f64, #[serde(default)] pub full: f64 }
+/// dur = how much of it is used, from start on; full = the whole file (0 in lists from before 1.6); gap = seconds without music before it.
+pub struct Song { pub path: String, pub dur: f64, #[serde(default)] pub start: f64, #[serde(default)] pub full: f64, #[serde(default)] pub gap: f64 }
+/// The songs in the order they play, the list starting over until the time is filled: which song, and the space before it. The first song's gap is only for the start of the movie. ui/songs.js (lay) counts the same way.
+fn turns(songs: &[Song], secs: f64) -> Vec<(usize, f64)> {
+    let (mut out, mut have) = (vec![], 0.0);
+    while have < secs {
+        let k = out.len(); let n = k % songs.len(); let gap = if k > 0 && n == 0 { 0.0 } else { songs[n].gap.max(0.0) };
+        have += songs[n].dur + if gap > 0.0 || k == 0 { gap } else { -songs[(k - 1) % songs.len()].overlap(&songs[n]) };
+        out.push((n, gap));
+    }
+    out
+}
 impl Song {
     /// Songs blend for 2 seconds; two parts that belong together just go on. ui/songs.js counts the same way.
     fn overlap(&self, next: &Song) -> f64 { if self.path == next.path && (self.start + self.dur - next.start).abs() < 0.05 { 0.0 } else { 2.0 } }
@@ -309,7 +319,8 @@ impl Engine {
         Ok((i.video && i.dur > 0.0).then(|| Item { kind: "video".into(), top: String::new(), main: String::new(), path: p.to_string_lossy().into_owned(), sound: sound && i.audio, dur: i.dur, edit: Edit::default() }))
     }
 
-    fn block_path(&self, top: &str, main: &str) -> PathBuf { self.data.join("blocks").join(hash((top, main)) + ".mp4") }
+    /// Not in "blocks": version 1.6.1 drew title blocks without their words there. The window draws those again (redraw in app.js).
+    fn block_path(&self, top: &str, main: &str) -> PathBuf { self.data.join("title blocks").join(hash((top, main)) + ".mp4") }
 
     /// A title block that was drawn before.
     pub fn ready_block(&self, top: &str, main: &str) -> Option<Item> {
@@ -338,7 +349,7 @@ impl Engine {
 
     /// Keep the drawing of a layer; the same drawing always gets the same name.
     pub fn title_image(&self, png: &[u8]) -> Res<PathBuf> {
-        let p = self.data.join("titles").join(hash(png) + ".png");
+        let p = self.data.join("title blocks").join(hash(png) + ".png");
         if !p.exists() { fs::create_dir_all(p.parent().unwrap()).map_err(err)?; fs::write(&p, png).map_err(err)?; }
         Ok(p)
     }
@@ -458,16 +469,20 @@ impl Engine {
         let mut result = plain.clone();
         if !p.songs.is_empty() {
             if let Some(b) = p.songs.iter().find(|x| x.dur < 5.0) { return Err(format!("This song is shorter than 5 seconds: {}", b.path)); }
-            let (many, mut used, mut have) = (p.songs.len(), 0, 0.0); // how many songs it takes, starting over at the end of the list
-            while have < n + 3.0 { let g = &p.songs[used % many]; have += g.dur - g.overlap(&p.songs[(used + 1) % many]); used += 1; }
+            let (many, order) = (p.songs.len(), turns(&p.songs, n + 3.0)); let used = order.len();
             let mut f: Vec<String> = p.songs.iter().enumerate().take(used).map(|(k, g)| {
                 let turns: Vec<_> = (k..used).step_by(many).map(|i| format!("[s{i}]")).collect();
                 format!("[{k}:a:0]aresample=48000,aformat=channel_layouts=stereo,atrim=start={}:duration={},asetpts=PTS-STARTPTS,asplit={}{}", g.start, g.dur, turns.len(), turns.concat())
             }).collect();
-            let mut cur = "[s0]".to_string();
+            for (i, &(g, gap)) in order.iter().enumerate() { // around a space without music the song fades out, and the next one waits
+                let mut x = vec![]; if order.get(i + 1).is_some_and(|o| o.1 > 0.0) { x.push(format!("afade=t=out:st={}:d=1", p.songs[g].dur - 1.0)); }
+                if gap > 0.0 { x.push(format!("afade=t=in:d=0.3,adelay={}S:all=1", (gap * 48000.0).round())); }
+                f.push(format!("[s{i}]{}[t{i}]", if x.is_empty() { "anull".into() } else { x.join(",") }));
+            }
+            let mut cur = "[t0]".to_string();
             for i in 1..used {
-                let join = if p.songs[(i - 1) % many].overlap(&p.songs[i % many]) == 0.0 { "concat=n=2:v=0:a=1" } else { "acrossfade=d=2:c1=tri:c2=tri" };
-                f.push(format!("{cur}[s{i}]{join}[m{i}]")); cur = format!("[m{i}]");
+                let join = if order[i].1 > 0.0 || p.songs[(i - 1) % many].overlap(&p.songs[i % many]) == 0.0 { "concat=n=2:v=0:a=1" } else { "acrossfade=d=2:c1=tri:c2=tri" };
+                f.push(format!("{cur}[t{i}]{join}[m{i}]")); cur = format!("[m{i}]");
             }
             f.push(format!("{cur}atrim=0:{n},afade=t=in:d=0.5,afade=t=out:st={}:d=3[bed]", (n - 3.0).max(0.0)));
             let mut x: Vec<String> = p.songs.iter().take(used).flat_map(|g| ["-i".to_string(), g.path.clone()]).collect();

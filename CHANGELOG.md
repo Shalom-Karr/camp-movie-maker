@@ -1,5 +1,11 @@
 # Changes
 
+## 1.7.0
+- Drag a song on the timeline, or drag its ends. Everything else stays where it is, and the space in between has no music.
+- Right click a song to pause the music there or to leave a space without music.
+- Title blocks have their words again. Version 1.6.1 made new ones without words; they are drawn again when you open the movie. A movie file that was already made has to be made again.
+- A title block shows its words right away in the preview, also before you press Play.
+
 ## 1.6.1
 - Everything fits on a small screen. File > Make everything smaller or bigger changes the size.
 - Use a setup file is also in the File menu and under Title blocks.

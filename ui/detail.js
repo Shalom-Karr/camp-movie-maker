@@ -23,7 +23,11 @@ function drawScale() {
     lane.append(b);
     if (n) { const j = el('button', 'join' + (blends(i) ? ' on' : ''), blends(i) ? icon('blend') : ''); j.title = 'Transition: ' + JOINS.find(x => x[0] === e.join)?.[1]; j.style.left = (plan[n].at + plan[n].mix / 2) * zoom + 'px'; j.onclick = () => { picked = new Set([sel = n]); repick(); tab('joins'); }; lane.append(j); }
   });
-  for (let k = 0, s = 0; S.songs.length && s < total() && k < 400; k++) { const g = S.songs[k % S.songs.length], b = el('button', '', icon('music') + '<span></span>'), n = k % S.songs.length, len = slot(n); b.dataset.n = n; b.lastChild.textContent = file(g.path); b.title = `${file(g.path)}, ${songTime(g)}. Right click to cut it.`; b.style.left = s * zoom + 'px'; b.style.width = Math.min(len, total() - s) * zoom - 2 + 'px'; b.onclick = () => tab('music'); b.ondblclick = () => songPart(n); under.append(b); s += len; }
+  music.forEach((m, k) => {
+    if (m.gap && m.at - m.gap < total()) { const q = el('div', 'hush', m.gap * zoom > 80 ? 'No music' : ''); q.style.left = (m.at - m.gap) * zoom + 'px'; q.style.width = (Math.min(m.at, total()) - m.at + m.gap) * zoom - 2 + 'px'; under.append(q); } if (m.at >= total()) return;
+    const g = S.songs[m.n], b = el('button', '', icon('music') + '<span></span><i class="trim start" title="Drag to change where it begins"></i><i class="trim end" title="Drag to change where it ends"></i>'); b.dataset.n = k; b.querySelector('span').textContent = file(g.path); b.title = `${file(g.path)}, ${songTime(g)}. Drag it to move it, right click to cut or pause it.`;
+    b.style.left = m.at * zoom + 'px'; b.style.width = Math.min(m.dur, total() - m.at) * zoom - 2 + 'px'; b.onclick = () => tab('music'); b.ondblclick = () => songPart(k); dragSong(b, k); under.append(b);
+  });
   if (!S.songs.length) { const b = el('button', '', icon('music') + '<span>No music yet. Add songs</span>'); b.style.width = '210px'; b.onclick = () => tab('music'); under.append(b); }
   const l = el('div', 'line'); l.id = 'line'; box.append(top, lane, under, l); t.append(box); t.scrollLeft = x; ruler(); line(here());
   const lo = Math.log(Math.min(fitted(), 149)); $('zoom').value = 100 * (Math.log(zoom) - lo) / (Math.log(150) - lo);

@@ -8,7 +8,7 @@ function measure() {
   let t = 0; plan = S.items.map((i, n) => {
     let d = n && blends(i) ? Math.min(Math.round(Math.min(3, Math.max(0.2, edit(i).join_len)) * 25), Math.floor(frames(i) / 2), Math.floor(frames(S.items[n - 1]) / 2)) : 0; if (d < 2) d = 0;
     const p = { at: (t - d) / 25, len: frames(i) / 25, mix: d / 25 }; t += frames(i) - d; return p;
-  }); length = t / 25;
+  }); length = t / 25; music = lay();
 }
 const total = () => length, startOf = n => plan[n]?.at ?? 0;
 
@@ -21,6 +21,7 @@ function dress(v, i, now = {}) { // sound, speed and looks of a clip; now = a sl
   const c = layer(v).querySelector('.ink'), key = JSON.stringify(e.caption); if (c.dataset.now !== key) { c.dataset.now = key; e.caption ? drawWords(c, e.caption) : c.getContext('2d').clearRect(0, 0, c.width, c.height); }
   const b = layer(v).querySelector('.bits'), all = JSON.stringify(e.bits); if (b.dataset.now !== all) { b.dataset.now = all; drawBits(b, e.bits, pictures); getPictures(e.bits).then(is => is && b.dataset.now === all && drawBits(b, e.bits, pictures)); }
 }
+const drawn = new Map(), words = i => { const k = i.top + '/' + i.main; if (!drawn.has(k)) drawn.set(k, still(i.top, i.main, 1280)); return drawn.get(k); };
 async function getPictures(bits) { // elements that are picture files; says whether something new arrived
   let news = false; for (const { what } of bits) if (what.includes(':') && !pictures.has(what)) { const p = new Image(); p.crossOrigin = 'anonymous'; p.src = T.core.convertFileSrc(what); try { await p.decode(); pictures.set(what, p); news = true; } catch { /* missing file: nothing to draw */ } } return news;
 }
@@ -29,7 +30,8 @@ function pose(kind, p) { const z = kind === 'in' ? 1 + 0.25 * p : kind === 'out'
 const sways = (kind, t) => kind === 'bounce' ? `translateY(${-20 / 10.8 * Math.abs(Math.sin(t * 3.8))}%)` : kind === 'sway' ? `translateX(${26 / 19.2 * Math.sin(t * 2.5)}%)` : '';
 function dressUp(v, i, t) { // words, elements and motion at one moment of the clip; standing still, timed ones are simply there or not
   const e = edit(i), fade = s => !s || s >= i.dur ? 1 : t >= s ? 0 : playing ? Math.max(0, Math.min(1, t / 0.3, (s - t) / 0.3)) : 1, set = (c, s, move) => { c = layer(v).querySelector(c).style; c.opacity = fade(s); c.transform = playing ? sways(move, t) : ''; };
-  set('.ink', e.caption?.secs || 0, e.caption?.move); set('.bits', e.bitsSecs, e.bitsMove); layer(v).querySelector('.mover').style.transform = pose(e.motion, t * 25 / Math.max(1, frames(i) - 1));
+  set('.ink', e.caption?.secs || 0, e.caption?.move); set('.bits', e.bitsSecs, e.bitsMove); const box = layer(v).querySelector('.mover').style; box.transform = pose(e.motion, t * 25 / Math.max(1, frames(i) - 1));
+  const early = !playing && i.kind === 'block' && e.start + t * e.speed < 1.52; v.style.opacity = early ? 0 : 1; box.background = early ? `center / contain no-repeat url("${words(i)}")` : ''; // standing still, a title block shows its words, which only drop in after a moment
 }
 function load(v, i, from = 0) {
   const u = T.core.convertFileSrc(i.path), t = edit(i).start + from * edit(i).speed; if (v.getAttribute('src') !== u) v.src = u;
@@ -58,9 +60,9 @@ function tick() {
 }
 function tune() { // the music, at the same place as in the finished movie
   if (!playing || !S.songs.length) return song.pause();
-  const lens = S.songs.map((s, n) => slot(n)), all = lens.reduce((a, b) => a + b); let t = here() % all, k = 0; while (k < lens.length - 1 && t >= lens[k]) t -= lens[k++]; t += opens(S.songs[k]);
-  const u = T.core.convertFileSrc(S.songs[k].path); if (song.getAttribute('src') !== u) { song.src = u; song.currentTime = t; } else if (Math.abs(song.currentTime - t) > 1.5) song.currentTime = t;
-  song.volume = S.volume * (S.items[at].sound ? 0.25 : 1); song.play().catch(() => {});
+  const h = here(), k = music.findLastIndex(m => m.at <= h), m = music[k], s = m && S.songs[m.n], stop = music[k + 1]?.gap, left = m ? m.at + m.dur - h : 0; if (left <= 0) return song.pause(); // a space without music
+  const u = T.core.convertFileSrc(s.path), t = opens(s) + h - m.at; if (song.getAttribute('src') !== u) { song.src = u; song.currentTime = t; } else if (Math.abs(song.currentTime - t) > (song.paused ? 0.1 : 1.5)) song.currentTime = t;
+  song.volume = S.volume * (S.items[at].sound ? 0.25 : 1) * (stop ? Math.min(1, left) : 1); song.play().catch(() => {});
 }
 function face() { $('play').innerHTML = icon(playing ? 'pause' : 'play') + `<span>${playing ? 'Pause' : 'Play'}</span>`; if (!playing) document.body.classList.remove('idle'); }
 function startPlay() { if (!S.items.length) return; if (at === S.items.length - 1 && left() < 0.06) show(0); playing = true; face(); cue(); video.play().catch(() => {}); clearInterval(clockwork); clockwork = setInterval(pulse, 33); if (video.error) trouble(); }
