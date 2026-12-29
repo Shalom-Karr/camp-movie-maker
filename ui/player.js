@@ -8,7 +8,7 @@ function measure() {
   let t = 0; plan = S.items.map((i, n) => {
     let d = n && blends(i) ? Math.min(Math.round(Math.min(3, Math.max(0.2, edit(i).join_len)) * 25), Math.floor(frames(i) / 2), Math.floor(frames(S.items[n - 1]) / 2)) : 0; if (d < 2) d = 0;
     const p = { at: (t - d) / 25, len: frames(i) / 25, mix: d / 25 }; t += frames(i) - d; return p;
-  }); length = t / 25; music = lay();
+  }); length = t / 25; music = playAll();
 }
 const total = () => length, startOf = n => plan[n]?.at ?? 0;
 

@@ -1,5 +1,9 @@
 # Changes
 
+## 1.9.0
+- A song can stay on the days you choose: in Music, pick the title where it starts and the title where it ends. It can be one day or many. It starts over if it is short, stops there if it is long, and follows the titles when you move or cut clips.
+- Songs without days play in order in the rest of the movie.
+
 ## 1.8.0
 - File > Change it with an AI: copy the movie or save it as a file, give it to an AI such as ChatGPT or Claude, say what to change, and paste its answer back. The program checks the answer first, and Undo takes all of it back.
 - The instructions for the AI are inside the file, and at https://video-tool.shalomkarr.com/ai

@@ -56,7 +56,11 @@ A SONG
 {"song": "summer.mp3", "from": 0, "to": 95, "silence_before": 5}
 - "from" and "to" work as in a video clip. Every piece has to be at least 5 seconds long.
 - "silence_before": seconds with no music before it. Left out or 0 means it blends with the song before it for 2 seconds.
-- Music is not tied to clips. To make a song start at a certain clip, add up the lengths and use "silence_before".
+- To keep a song on certain days, so it does not change in the middle of a day, give it "from_title" and "through_title":
+  {"song": "summer.mp3", "from_title": "mon", "through_title": "tue"}
+  Both are the "id" of a title block in "items", for example {"title": "POOL DAY", "top": "MONDAY", "id": "mon"}. Add an "id" yourself if the title has none: any short word that no other item has. For one day, use the same id twice. "from_title" can also be "start" (of the movie) and "through_title" can be "end".
+  The song begins at the first title and plays until the title block after the last one. A short song starts over, a long one stops there. Songs with the same two titles play one after the other. "silence_before" does nothing on these songs.
+- Songs without titles play in order in the rest of the movie. They are not tied to clips.
 
 EXAMPLE OF A WHOLE ANSWER
 {"camp_movie": 1, "movie": {

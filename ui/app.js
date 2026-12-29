@@ -37,7 +37,7 @@ function step(from, to) {
   if (!from.length) return; const t = here(); stopPlay(); to.push(copy()); label = to === back ? 'Redo' : 'Undo'; Object.assign(S, JSON.parse(from.pop())); sel = Math.max(0, Math.min(sel, S.items.length - 1)); picked = new Set([sel]); measure();
   if (!S.items.length) show(0); else if (detailed()) seekTo(t); else show(sel); draw();
 }
-function insert(new_, where = S.items.length ? sel + 1 : 0) { if (!new_.length) return; change(new_.length === 1 ? 'Added ' + title(new_[0]) : `Added ${new_.length} videos`, () => { S.items.splice(where, 0, ...new_.map(i => ({ ...i }))); sel = where + new_.length - 1; }, () => { stopPlay(); show(sel); }); }
+function insert(new_, where = S.items.length ? sel + 1 : 0) { if (!new_.length) return; change(new_.length === 1 ? 'Added ' + title(new_[0]) : `Added ${new_.length} videos`, () => { S.items.splice(where, 0, ...new_.map(i => ({ ...i, id: undefined }))); sel = where + new_.length - 1; }, () => { stopPlay(); show(sel); }); }
 // move some clips so they sit before clip number "to"
 function move(which, to) { const l = which.map(n => S.items[n]); change('Moved', () => { const rest = S.items.filter(i => !l.includes(i)), n = S.items.slice(0, to).filter(i => !l.includes(i)).length, lead = S.items[sel]; rest.splice(n, 0, ...l); S.items = rest; sel = rest.indexOf(l.includes(lead) ? lead : l[0]); }); }
 function remember(items) { for (const i of items) if (i.kind === 'video' && !S.media.some(m => m.path === i.path)) S.media.push({ ...i }); }
@@ -138,9 +138,9 @@ function drawLibrary() {
 function drawSongs() {
   $('volume').value = S.volume * 100;
   $('songList').replaceChildren(...S.songs.map((s, n) => {
-    const r = el('div', 'song', `<span></span><small class="dim">${s.gap && s.gap !== NEVER ? clock(s.gap) + ' without music, then ' : ''}${songTime(s)}${music[n].at >= total() && S.items.length ? '. Not used: the movie ends before it' : ''}</small><button>${icon('cut')}Use a part</button><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [p, u, d, x] = r.querySelectorAll('button');
+    const r = el('div', 'song', `<span></span><small class="dim">${s.gap && s.gap !== NEVER ? clock(s.gap) + ' without music, then ' : ''}${songTime(s)}${whenPlays(s, n)}</small><button>${icon('cut')}Use a part</button><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [p, u, d, x] = r.querySelectorAll('button');
     r.querySelector('span').textContent = r.title = file(s.path); u.disabled = !n; d.disabled = n === S.songs.length - 1;
-    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => change('Removed the song ' + file(s.path), () => S.songs.splice(n, 1)); p.onclick = () => songPart(n, true); return r;
+    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => change('Removed the song ' + file(s.path), () => S.songs.splice(n, 1)); p.onclick = () => songPart(n, true); if (s.gap !== NEVER) r.append(dayPicker(s, n)); return r;
   }));
   $('musicRow').replaceChildren(...(S.songs.length ? S.songs : [null]).map(s => { const b = el('button', '', icon('music') + '<span></span>'); b.querySelector('span').textContent = s ? file(s.path) : 'No music yet. Add songs'; b.onclick = () => tab('music'); return b; }));
 }
@@ -164,7 +164,7 @@ function editBlock() { const i = S.items[sel]; if (i?.kind !== 'block') return; 
 $('top').oninput = $('big').oninput = view;
 $('blockForm').onsubmit = async e => {
   e.preventDefault(); const n = editing, was = S.items[n], b = await makeBlock($('top').value, $('big').value); if (!b) return;
-  if (n >= 0 && was && S.items[n] === was) change('Changed words to ' + title(b), () => { if (was.edit) setEdit(b, { join: edit(was).join, join_len: edit(was).join_len }); S.items[n] = b; sel = n; }); else insert([b]);
+  if (n >= 0 && was && S.items[n] === was) change('Changed words to ' + title(b), () => { if (was.edit) setEdit(b, { join: edit(was).join, join_len: edit(was).join_len }); if (was.id) b.id = was.id; S.items[n] = b; sel = n; }); else insert([b]);
   editing = -1; $('top').value = $('big').value = ''; $('blockForm').querySelector('button').innerHTML = icon('plus') + 'Add to the movie'; view();
 };
 onkeydown = e => {
@@ -184,7 +184,7 @@ document.querySelectorAll('.close').forEach(b => b.onclick = () => $('exportBox'
 let began = 0;
 $('go').onclick = async () => {
   S.name = $('movieName').value.trim() || S.name; draw(); part('working'); $('bar').value = 0; $('step').textContent = 'Starting'; $('left_').textContent = ''; $('stop').disabled = false; began = Date.now();
-  try { movie = await call('make_movie', { project: { items: await withWords(S.items), songs: S.songs, volume: S.volume, folder: S.folder, name: S.name } }); $('doneWhere').textContent = movie; part('done'); }
+  try { movie = await call('make_movie', { project: { items: await withWords(S.items), songs: forMovie(), volume: S.volume, folder: S.folder, name: S.name } }); $('doneWhere').textContent = movie; part('done'); }
   catch (e) { $('exportBox').close(); if (e !== 'stopped') await say('The movie was not made', String(e)); else await say('Stopped', 'The parts that were done are kept, so it goes faster next time.'); }
 };
 T.event.listen('progress', ({ payload: [text, pct] }) => { $('step').textContent = text; $('bar').value = pct; const s = (Date.now() - began) / 1000; if (pct > 4 && s > 8) $('left_').textContent = `${Math.round(pct)}% done, about ${Math.max(1, Math.round(s * (100 - pct) / pct / 60))} min left`; });

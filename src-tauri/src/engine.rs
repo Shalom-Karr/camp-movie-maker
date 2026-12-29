@@ -228,7 +228,7 @@ impl Part<'_> {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 /// dur = how much of it is used, from start on; full = the whole file (0 in lists from before 1.6); gap = seconds without music before it.
 pub struct Song { pub path: String, pub dur: f64, #[serde(default)] pub start: f64, #[serde(default)] pub full: f64, #[serde(default)] pub gap: f64 }
-/// The songs in the order they play, the list starting over until the time is filled: which song, and the space before it. The first song's gap is only for the start of the movie. ui/songs.js (lay) counts the same way.
+/// The songs in the order they play, the list starting over until the time is filled: which song, and the space before it. The first song's gap is only for the start of the movie. ui/songs.js (lay) counts the same way, and turns songs with their own days into a plain list first (forMovie).
 fn turns(songs: &[Song], secs: f64) -> Vec<(usize, f64)> {
     let (mut out, mut have) = (vec![], 0.0);
     while have < secs {

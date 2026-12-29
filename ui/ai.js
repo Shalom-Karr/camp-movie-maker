@@ -14,13 +14,13 @@ function aiFiles() { // every file this movie knows, by a name without the priva
 }
 function aiItem(i, names) {
   const e = edit(i), end = e.start + i.dur * e.speed, o = i.kind === 'block' ? { title: i.main, ...(i.top ? { top: i.top } : {}) } : { video: names.get(i.path), sound: !!i.sound };
-  if (e.start > 0.001 || end < (e.full || i.dur) - 0.001) Object.assign(o, { from: short(e.start), to: short(end) });
+  if (i.id) o.id = i.id; if (e.start > 0.001 || end < (e.full || i.dur) - 0.001) Object.assign(o, { from: short(e.start), to: short(end) });
   for (const [k, ours] of [...AI_NUMBERS, ...AI_CHOICES]) if (e[ours] !== PLAIN[ours]) o[k] = e[ours];
   if (e.caption) { const { secs, ...c } = { ...LOOK, ...e.caption }; o.words = { ...c, seconds: secs }; }
   if (e.bits.length) o.elements = e.bits.map(({ what, ...b }) => isPath(what) ? { picture: names.get(what), ...b } : { emoji: what, ...b });
   return o;
 }
-const aiSong = (s, names) => ({ song: names.get(s.path), ...(isPart(s) ? { from: short(opens(s)), to: short(ends(s)) } : {}), ...(s.gap ? { silence_before: short(s.gap) } : {}) });
+const aiSong = (s, names) => ({ song: names.get(s.path), ...(isPart(s) ? { from: short(opens(s)), to: short(ends(s)) } : {}), ...(s.gap ? { silence_before: short(s.gap) } : {}), ...(days(s) ? { from_title: s.from, through_title: s.to } : {}) });
 async function forAI() {
   const { all, names } = aiFiles(), files = { videos: {}, songs: {}, pictures: {} }; for (const [p, { kind, secs }] of all) files[kind][names.get(p)] = short(secs);
   const rows = l => l.length ? `[\n${l.map(x => '      ' + JSON.stringify(x)).join(',\n')}\n    ]` : '[]', s = JSON.stringify, songs = S.songs.filter(x => x.gap !== NEVER);
@@ -41,9 +41,9 @@ function fromAI(text) { // { items, songs, volume } or { wrong: [what to fix] };
 
   const items = m.items.map((o, n) => {
     const at = `Item ${n + 1}`; if (!object(o)) return wrong.push(`${at} is not an object.`); const { at: _, ...rest } = o, old = oldItems.get(plainText(rest)); if (old) return again(old);
-    const block = 'title' in o; known(at, rest, [...(block ? ['title', 'top'] : ['video', 'sound']), 'from', 'to', 'words', 'elements', ...AI_NUMBERS.map(x => x[0]), ...AI_CHOICES.map(x => x[0])]);
+    const block = 'title' in o; known(at, rest, [...(block ? ['title', 'top'] : ['video', 'sound']), 'id', 'from', 'to', 'words', 'elements', ...AI_NUMBERS.map(x => x[0]), ...AI_CHOICES.map(x => x[0])]);
     const i = block ? { kind: 'block', top: words(at, o, 'top').trim().toUpperCase(), main: words(at, o, 'title', true).trim().toUpperCase(), path: '', sound: false } : { kind: 'video', top: '', main: '', path: path('videos', o.video), sound: choice(at, o, 'sound', [true, false], false) };
-    if (!block && !i.path) return wrong.push(`${at}: there is no video called ${JSON.stringify(o.video ?? '')} in this movie.`);
+    if ('id' in o) i.id = words(at, o, 'id', true); if (!block && !i.path) return wrong.push(`${at}: there is no video called ${JSON.stringify(o.video ?? '')} in this movie.`);
     const full = block ? 2 : all.get(i.path).secs, e = { ...PLAIN, full }, [a, b] = span(at, o, full, 0.2);
     for (const [k, ours, lo, hi] of AI_NUMBERS) e[ours] = number(at, o, k, lo, hi, PLAIN[ours]); for (const [k, ours, list] of AI_CHOICES) e[ours] = choice(at, o, k, list(), PLAIN[ours]);
     if (o.words) {
@@ -57,9 +57,9 @@ function fromAI(text) { // { items, songs, volume } or { wrong: [what to fix] };
     Object.assign(e, { start: a }); i.dur = (b - a) / e.speed; if (plainText({ ...e, full: 0 }) !== plainText(PLAIN) || b < full) i.edit = e; return i;
   });
   const songs = m.songs.map((o, n) => {
-    const at = `Song ${n + 1}`; if (!object(o)) return wrong.push(`${at} is not an object.`); const old = oldSongs.get(plainText(o)); if (old) return again(old); known(at, o, ['song', 'from', 'to', 'silence_before']);
+    const at = `Song ${n + 1}`; if (!object(o)) return wrong.push(`${at} is not an object.`); for (const [k, edge] of [['from_title', 'start'], ['through_title', 'end']]) if ((k in o || 'from_title' in o || 'through_title' in o) && o[k] !== edge && !m.items.some(i => i?.id && i.id === o[k])) wrong.push(`${at}: "${k}" has to be "${edge}" or the "id" of an item in "items".`); const old = oldSongs.get(plainText(o)); if (old) return again(old); known(at, o, ['song', 'from', 'to', 'silence_before', 'from_title', 'through_title']);
     const p = path('songs', o.song); if (!p) return wrong.push(`${at}: there is no song called ${JSON.stringify(o.song ?? '')} in this movie.`); const full = all.get(p).secs, [a, b] = span(at, o, full, LEAST);
-    return { path: p, start: a, dur: b - a, full, gap: number(at, o, 'silence_before', 0, NEVER - 1, 0) };
+    return { path: p, start: a, dur: b - a, full, gap: number(at, o, 'silence_before', 0, NEVER - 1, 0), ...(o.from_title ? { from: o.from_title, to: o.through_title } : {}) };
   });
   known('The movie', m, ['name', 'length', 'items', 'songs', 'music_volume', 'after_last_song', ...(m === d ? ['camp_movie', 'guide', 'how_to_edit', 'files'] : [])]);
   const volume = number('The movie', m, 'music_volume', 0, 1, S.volume), quiet = S.songs.some(s => s.gap === NEVER) ? 'silence' : 'repeat';

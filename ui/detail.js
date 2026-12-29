@@ -24,9 +24,9 @@ function drawScale() {
     if (n) { const j = el('button', 'join' + (blends(i) ? ' on' : ''), blends(i) ? icon('blend') : ''); j.title = 'Transition: ' + JOINS.find(x => x[0] === e.join)?.[1]; j.style.left = (plan[n].at + plan[n].mix / 2) * zoom + 'px'; j.onclick = () => { picked = new Set([sel = n]); repick(); tab('joins'); }; lane.append(j); }
   });
   music.forEach((m, k) => {
-    if (m.gap && m.at - m.gap < total()) { const q = el('div', 'hush', m.gap * zoom > 80 ? 'No music' : ''); q.style.left = (m.at - m.gap) * zoom + 'px'; q.style.width = (Math.min(m.at, total()) - m.at + m.gap) * zoom - 2 + 'px'; under.append(q); } if (m.at >= total()) return;
-    const g = S.songs[m.n], b = el('button', '', icon('music') + '<span></span><i class="trim start" title="Drag to change where it begins"></i><i class="trim end" title="Drag to change where it ends"></i>'); b.dataset.n = k; b.querySelector('span').textContent = file(g.path); b.title = `${file(g.path)}, ${songTime(g)}. Drag it to move it, right click to cut or pause it.`;
-    b.style.left = m.at * zoom + 'px'; b.style.width = Math.min(m.dur, total() - m.at) * zoom - 2 + 'px'; b.onclick = () => tab('music'); b.ondblclick = () => songPart(k); dragSong(b, k); under.append(b);
+    if (m.gap > 0.2 && m.at - m.gap < total()) { const q = el('div', 'hush', m.gap * zoom > 80 ? 'No music' : ''); q.style.left = (m.at - m.gap) * zoom + 'px'; q.style.width = (Math.min(m.at, total()) - m.at + m.gap) * zoom - 2 + 'px'; under.append(q); } if (m.at >= total()) return;
+    const g = S.songs[m.n], b = el('button', '', icon('music') + '<span></span><i class="trim start" title="Drag to change where it begins"></i><i class="trim end" title="Drag to change where it ends"></i>'); b.dataset.n = k; b.querySelector('span').textContent = file(g.path); b.title = `${file(g.path)}, ${songTime(g)}. ${m.k === undefined ? 'It follows its days, right click to change them.' : 'Drag it to move it, right click to cut or pause it.'}`; if (m.k === undefined) { b.classList.add('fixed'); b.querySelectorAll('.trim').forEach(x => x.remove()); }
+    b.style.left = m.at * zoom + 'px'; b.style.width = Math.min(m.dur, total() - m.at) * zoom - 2 + 'px'; b.onclick = () => tab('music'); b.ondblclick = () => songPart(k); if (m.k !== undefined) dragSong(b, k); under.append(b);
   });
   if (!S.songs.length) { const b = el('button', '', icon('music') + '<span>No music yet. Add songs</span>'); b.style.width = '210px'; b.onclick = () => tab('music'); under.append(b); }
   const l = el('div', 'line'); l.id = 'line'; box.append(top, lane, under, l); t.append(box); t.scrollLeft = x; ruler(); line(here());
@@ -159,7 +159,7 @@ function drawMotions() { const l = chosen(); document.querySelectorAll('#motionG
 
 // ---- right click
 let copied = [];
-const copyClips = () => copied = chosen().map(i => JSON.stringify(i)), pasteClips = () => copied.length && change(`Pasted ${many(copied.length, 'a clip')}`, () => { const n = Math.max(...picked) + 1; S.items.splice(S.items.length ? n : 0, 0, ...copied.map(i => JSON.parse(i))); sel = S.items.length > copied.length ? n : 0; });
+const copyClips = () => copied = chosen().map(i => JSON.stringify(i)), pasteClips = () => copied.length && change(`Pasted ${many(copied.length, 'a clip')}`, () => { const n = Math.max(...picked) + 1; S.items.splice(S.items.length ? n : 0, 0, ...copied.map(i => ({ ...JSON.parse(i), id: undefined }))); sel = S.items.length > copied.length ? n : 0; });
 function menu(x, y, list) {
   const m = $('menu'); m.replaceChildren(...list.map(i => { if (!i) return el('hr', ''); const [pic, name, f, off, key] = i, b = el('button', '', icon(pic) + `<span></span><kbd>${key || ''}</kbd>`); b.role = 'menuitem'; b.querySelector('span').textContent = name; b.disabled = !!off; b.onclick = () => { m.hidden = true; f(); }; return b; }));
   m.hidden = false; m.style.left = Math.max(4, Math.min(x, innerWidth - m.offsetWidth - 6)) + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - m.offsetHeight - 6)) + 'px'; m.querySelector('button:not(:disabled)')?.focus();
