@@ -1,5 +1,8 @@
 # Changes
 
+## 1.10.1
+- The finished movie is much smaller: at most about 2 GB for 27 minutes, still in full HD. The first movie after this update takes the full time again.
+
 ## 1.10.0
 - Songs lie on a track under the videos, also in Simple. Drag a song from the Music list to the place where it should begin, drag it along the track, or drag its ends. It catches the beginning and end of the videos.
 - Double-click a song to edit it with its videos above it: choose exactly where it begins and ends and which part of the song you hear, and watch it while you do.

@@ -113,6 +113,13 @@ fn parts_of_songs() {
 }
 
 #[test]
+fn a_busy_picture_stays_small() {
+    let k = Kit::new("small"); let busy = k.t.join("busy.mp4"); ff(&k.e, &["-f", "lavfi", "-i", "testsrc2=s=2560x1440:r=30:d=12,noise=alls=60:allf=t", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"], &busy);
+    let f = k.e.make(&Project { items: vec![k.e.video(&busy, false).unwrap().unwrap()], songs: vec![], volume: 1.0, folder: k.t.join("out").to_string_lossy().into(), name: "small".into(), levels: vec![] }, &mut |_, _| {}, &AtomicBool::new(false)).unwrap();
+    let mbit = |f: &Path| std::fs::metadata(f).unwrap().len() as f64 * 8.0 / 12.0 / 1e6; assert!(mbit(&busy) > 30.0 && mbit(&f) < 11.0, "{} became {}", mbit(&busy), mbit(&f));
+}
+
+#[test]
 fn stops_and_says_what_is_wrong() {
     let (e, t) = setup("wrong");
     clip(&e, t.join("in/bedtime.mp4"), "1280x720", "25", true);

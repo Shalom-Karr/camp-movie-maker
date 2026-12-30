@@ -463,7 +463,7 @@ impl Engine {
             Ok(args(&["-f", "concat", "-safe", "0", "-i", &s(&l)]))
         };
         let file = |tail: &str| s(&out.join(format!("{name}{tail}"))); let (plain, music, last) = (file(PLAIN), file(" (music only).m4a"), file(".mp4"));
-        let done_audio = ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"];
+        let done_audio = ["-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"];
         let mut x = list("picture.txt", segs.iter().map(|x| &x.0).collect())?; x.extend(list("sound.txt", segs.iter().map(|x| &x.1).collect())?);
         x.extend(args(&["-map", "0:v", "-map", "1:a"])); x.extend(args(&done_audio)); x.push(plain.clone());
         self.run(&x, &mut |t| say("Putting it all together", 85.0 + 5.0 * (t / n).min(1.0)), stop)?;
@@ -491,7 +491,7 @@ impl Engine {
             f.push(format!("{cur}atrim=0:{n},{louder}afade=t=in:d=0.5,afade=t=out:st={}:d=3[bed]", (n - 3.0).max(0.0)));
             let mut x: Vec<String> = p.songs.iter().take(used).flat_map(|g| ["-i".to_string(), g.path.clone()]).collect();
             let plan = work.join("music.txt"); fs::write(&plan, f.join(";\n")).map_err(err)?; // a short part that plays many times is too long for a command line
-            x.extend(args(&["-/filter_complex", &s(&plan), "-map", "[bed]", "-c:a", "aac", "-b:a", "192k", &music]));
+            x.extend(args(&["-/filter_complex", &s(&plan), "-map", "[bed]", "-c:a", "aac", "-b:a", "128k", &music]));
             self.run(&x, &mut |t| say("Adding the music", 90.0 + 5.0 * (t / n).min(1.0)), stop)?;
             // the music goes quiet by itself wherever a day keeps its own sound
             let mix = format!("[0:a]asplit=2[camp][key];[1:a]volume={:.2},apad[bed];[bed][key]sidechaincompress=threshold=0.015:ratio=14:attack=150:release=700[low];[camp][low]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=0[a]", p.volume.clamp(0.0, 1.0));
@@ -508,7 +508,8 @@ impl Engine {
 
 const PLAIN: &str = " (no music).mp4";
 fn blank(top: &str, main: &str) -> Item { Item { kind: "block".into(), top: top.into(), main: main.into(), path: String::new(), sound: false, dur: 2.0, edit: Edit::default() } }
-const LOOK: [&str; 13] = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-r", "25", "-video_track_timescale", "12800"];
+/// At most 9 Mbit a second, so 27 minutes stay under 2 GB. The slower preset makes up for the bits that phone videos would take without a limit.
+const LOOK: [&str; 17] = ["-an", "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-maxrate", "9M", "-bufsize", "12M", "-pix_fmt", "yuv420p", "-r", "25", "-video_track_timescale", "12800"];
 fn args(a: &[&str]) -> Vec<String> { a.iter().map(|x| x.to_string()).collect() }
 fn s(p: &Path) -> String { p.to_string_lossy().into_owned() }
 

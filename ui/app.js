@@ -186,7 +186,7 @@ onkeydown = e => {
 const part = n => ['ask', 'working', 'done'].forEach(x => $(x).hidden = x !== n);
 $('export').onclick = () => {
   stopPlay(); part('ask'); $('movieName').value = S.name; $('saveIn').textContent = $('saveIn').title = S.folder;
-  $('exportNote').textContent = `Length ${clock(total())}. ` + (S.songs.length ? 'It also saves a copy with no music, and the music by itself, so the music can be changed later.' : 'There is no music yet. You can make it now and add music later.'); $('exportBox').showModal();
+  $('exportNote').textContent = `Length ${clock(total())}, at most about ${size(total() * 1.2e6)}. ` + (S.songs.length ? 'It also saves a copy with no music, and the music by itself, so the music can be changed later.' : 'There is no music yet. You can make it now and add music later.'); $('exportBox').showModal();
 };
 $('where').onclick = async () => { const f = await dlg({ directory: true, title: 'Where should the movie be saved?' }); if (f) { S.folder = f; $('saveIn').textContent = f; draw(); } };
 document.querySelectorAll('.close').forEach(b => b.onclick = () => $('exportBox').close()); $('exportBox').oncancel = e => { if (!$('working').hidden) e.preventDefault(); };
