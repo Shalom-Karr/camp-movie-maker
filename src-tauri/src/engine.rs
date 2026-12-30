@@ -226,9 +226,9 @@ impl Part<'_> {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
-/// dur = how much of it is used, from start on; full = the whole file (0 in lists from before 1.6); gap = seconds without music before it.
-pub struct Song { pub path: String, pub dur: f64, #[serde(default)] pub start: f64, #[serde(default)] pub full: f64, #[serde(default)] pub gap: f64 }
-/// The songs in the order they play, the list starting over until the time is filled: which song, and the space before it. The first song's gap is only for the start of the movie. ui/songs.js (lay) counts the same way, and turns songs with their own days into a plain list first (forMovie).
+/// dur = how much of it is used, from start on; full = the whole file (0 in lists from before 1.6); gap = seconds without music before it; blend = how long it blends with the one before it, when the window has already worked that out.
+pub struct Song { pub path: String, pub dur: f64, #[serde(default)] pub start: f64, #[serde(default)] pub full: f64, #[serde(default)] pub gap: f64, #[serde(default, skip_serializing_if = "Option::is_none")] pub blend: Option<f64> }
+/// The songs in the order they play, the list starting over until the time is filled: which song, and the space before it. The first song's gap is only for the start of the movie. ui/songs.js (lay) counts the same way, and turns songs with their own days or places into a plain list first (forMovie).
 fn turns(songs: &[Song], secs: f64) -> Vec<(usize, f64)> {
     let (mut out, mut have) = (vec![], 0.0);
     while have < secs {
@@ -240,10 +240,11 @@ fn turns(songs: &[Song], secs: f64) -> Vec<(usize, f64)> {
 }
 impl Song {
     /// Songs blend for 2 seconds; two parts that belong together just go on. ui/songs.js counts the same way.
-    fn overlap(&self, next: &Song) -> f64 { if self.path == next.path && (self.start + self.dur - next.start).abs() < 0.05 { 0.0 } else { 2.0 } }
+    fn overlap(&self, next: &Song) -> f64 { if let Some(b) = next.blend { b.clamp(0.0, 2.0) } else if self.path == next.path && (self.start + self.dur - next.start).abs() < 0.05 { 0.0 } else { 2.0 } }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Project { pub items: Vec<Item>, pub songs: Vec<Song>, pub volume: f64, pub folder: String, pub name: String }
+/// levels = where the music gets louder or quieter: the moment in the movie, and how much is added from there on (it starts at 1).
+pub struct Project { pub items: Vec<Item>, pub songs: Vec<Song>, pub volume: f64, pub folder: String, pub name: String, #[serde(default)] pub levels: Vec<(f64, f64)> }
 #[derive(Debug, Default)]
 pub struct Info { pub dur: f64, pub video: bool, pub audio: bool }
 
@@ -468,23 +469,26 @@ impl Engine {
         self.run(&x, &mut |t| say("Putting it all together", 85.0 + 5.0 * (t / n).min(1.0)), stop)?;
         let mut result = plain.clone();
         if !p.songs.is_empty() {
-            if let Some(b) = p.songs.iter().find(|x| x.dur < 5.0) { return Err(format!("This song is shorter than 5 seconds: {}", b.path)); }
+            if let Some(b) = p.songs.iter().find(|x| x.dur < 0.99) { return Err(format!("This song is shorter than a second: {}", b.path)); }
             let (many, order) = (p.songs.len(), turns(&p.songs, n + 3.0)); let used = order.len();
             let mut f: Vec<String> = p.songs.iter().enumerate().take(used).map(|(k, g)| {
                 let turns: Vec<_> = (k..used).step_by(many).map(|i| format!("[s{i}]")).collect();
                 format!("[{k}:a:0]aresample=48000,aformat=channel_layouts=stereo,atrim=start={}:duration={},asetpts=PTS-STARTPTS,asplit={}{}", g.start, g.dur, turns.len(), turns.concat())
             }).collect();
             for (i, &(g, gap)) in order.iter().enumerate() { // around a space without music the song fades out, and the next one waits
-                let mut x = vec![]; if order.get(i + 1).is_some_and(|o| o.1 > 0.0) { x.push(format!("afade=t=out:st={}:d=1", p.songs[g].dur - 1.0)); }
+                let mut x = vec![]; if order.get(i + 1).is_some_and(|o| o.1 > 0.0) { x.push(format!("afade=t=out:st={}:d=1", (p.songs[g].dur - 1.0).max(0.0))); }
                 if gap > 0.0 { x.push(format!("afade=t=in:d=0.3,adelay={}S:all=1", (gap * 48000.0).round())); }
                 f.push(format!("[s{i}]{}[t{i}]", if x.is_empty() { "anull".into() } else { x.join(",") }));
             }
             let mut cur = "[t0]".to_string();
             for i in 1..used {
-                let join = if order[i].1 > 0.0 || p.songs[(i - 1) % many].overlap(&p.songs[i % many]) == 0.0 { "concat=n=2:v=0:a=1" } else { "acrossfade=d=2:c1=tri:c2=tri" };
+                let over = p.songs[(i - 1) % many].overlap(&p.songs[i % many]); let join = if order[i].1 > 0.0 || over < 0.01 { "concat=n=2:v=0:a=1".to_string() } else { format!("acrossfade=d={over}:c1=tri:c2=tri") };
                 f.push(format!("{cur}[t{i}]{join}[m{i}]")); cur = format!("[m{i}]");
             }
-            f.push(format!("{cur}atrim=0:{n},afade=t=in:d=0.5,afade=t=out:st={}:d=3[bed]", (n - 3.0).max(0.0)));
+            let louder = if p.levels.is_empty() { String::new() } else { // each step takes 0.3 seconds, half before its moment and half after
+                format!("volume=eval=frame:volume='max(0,1{})',alimiter=limit=0.97:level=0,", p.levels.iter().map(|(t, by)| format!("{by:+.4}*clip((t-{t:.3})/0.3+0.5,0,1)")).collect::<String>())
+            };
+            f.push(format!("{cur}atrim=0:{n},{louder}afade=t=in:d=0.5,afade=t=out:st={}:d=3[bed]", (n - 3.0).max(0.0)));
             let mut x: Vec<String> = p.songs.iter().take(used).flat_map(|g| ["-i".to_string(), g.path.clone()]).collect();
             let plan = work.join("music.txt"); fs::write(&plan, f.join(";\n")).map_err(err)?; // a short part that plays many times is too long for a command line
             x.extend(args(&["-/filter_complex", &s(&plan), "-map", "[bed]", "-c:a", "aac", "-b:a", "192k", &music]));

@@ -8,12 +8,12 @@ $('zoom').oninput = () => { const lo = Math.log(Math.min(fitted(), 149)), hi = M
 
 function drawScale() {
   const t = $('track'), x = t.scrollLeft; t.replaceChildren(); zoom = Math.max(zoom || 12, Math.min(fitted(), 150)); if (!S.items.length) return t.append(el('div', 'empty', 'Your movie shows up here, in order from left to right.'));
-  const box = el('div', 'scale'), lane = el('div', 'lane'), under = el('div', 'songs'), top = el('div', 'ruler'); top.id = 'ruler'; box.style.width = total() * zoom + 'px';
+  const box = el('div', 'scale'), lane = el('div', 'lane'), under = songLane(), top = el('div', 'ruler'); top.id = 'ruler'; box.style.width = total() * zoom + 'px';
   S.items.forEach((i, n) => {
     const e = edit(i), b = el('button', `tile ${i.kind}${picked.has(n) ? ' sel' : ''}`, `<span class="pic"></span><span class="tick" title="Choose this one too">${picked.has(n) ? '✓' : ''}</span><span class="name"></span><span class="info">${icon(i.kind === 'block' ? 'text' : i.sound ? 'sound' : 'quiet')}${clock(i.dur)}${e.speed !== 1 ? ` · ${e.speed}x` : ''}${e.caption ? ' · Aa' : ''}${e.bits.length ? ' · ★' : ''}${e.motion ? ' · ⤢' : ''}</span>`);
     b.style.left = plan[n].at * zoom + 'px'; b.style.width = Math.max(3, (plan[n].len - (plan[n + 1]?.mix || 0)) * zoom - 1) + 'px'; b.querySelector('.name').textContent = b.title = title(i); picture(b.querySelector('.pic'), i); grab(b, { from: n });
     b.onclick = d => {
-      if (d.target.matches('.tick') || d.ctrlKey) { picked.has(n) && picked.size > 1 ? picked.delete(n) : picked.add(n); sel = picked.has(n) ? n : [...picked][0]; }
+      choose(); if (d.target.matches('.tick') || d.ctrlKey) { picked.has(n) && picked.size > 1 ? picked.delete(n) : picked.add(n); sel = picked.has(n) ? n : [...picked][0]; }
       else if (d.shiftKey) { picked = new Set(); for (let k = Math.min(sel, n); k <= Math.max(sel, n); k++) picked.add(k); }
       else { picked = new Set([sel = n]); if (d.detail) { stopPlay(); show(n, Math.min(plan[n].len - 0.04, Math.max(0, (d.clientX - b.getBoundingClientRect().left) / zoom))); } }
       repick();
@@ -23,12 +23,6 @@ function drawScale() {
     lane.append(b);
     if (n) { const j = el('button', 'join' + (blends(i) ? ' on' : ''), blends(i) ? icon('blend') : ''); j.title = 'Transition: ' + JOINS.find(x => x[0] === e.join)?.[1]; j.style.left = (plan[n].at + plan[n].mix / 2) * zoom + 'px'; j.onclick = () => { picked = new Set([sel = n]); repick(); tab('joins'); }; lane.append(j); }
   });
-  music.forEach((m, k) => {
-    if (m.gap > 0.2 && m.at - m.gap < total()) { const q = el('div', 'hush', m.gap * zoom > 80 ? 'No music' : ''); q.style.left = (m.at - m.gap) * zoom + 'px'; q.style.width = (Math.min(m.at, total()) - m.at + m.gap) * zoom - 2 + 'px'; under.append(q); } if (m.at >= total()) return;
-    const g = S.songs[m.n], b = el('button', '', icon('music') + '<span></span><i class="trim start" title="Drag to change where it begins"></i><i class="trim end" title="Drag to change where it ends"></i>'); b.dataset.n = k; b.querySelector('span').textContent = file(g.path); b.title = `${file(g.path)}, ${songTime(g)}. ${m.k === undefined ? 'It follows its days, right click to change them.' : 'Drag it to move it, right click to cut or pause it.'}`; if (m.k === undefined) { b.classList.add('fixed'); b.querySelectorAll('.trim').forEach(x => x.remove()); }
-    b.style.left = m.at * zoom + 'px'; b.style.width = Math.min(m.dur, total() - m.at) * zoom - 2 + 'px'; b.onclick = () => tab('music'); b.ondblclick = () => songPart(k); if (m.k !== undefined) dragSong(b, k); under.append(b);
-  });
-  if (!S.songs.length) { const b = el('button', '', icon('music') + '<span>No music yet. Add songs</span>'); b.style.width = '210px'; b.onclick = () => tab('music'); under.append(b); }
   const l = el('div', 'line'); l.id = 'line'; box.append(top, lane, under, l); t.append(box); t.scrollLeft = x; ruler(); line(here());
   const lo = Math.log(Math.min(fitted(), 149)); $('zoom').value = 100 * (Math.log(zoom) - lo) / (Math.log(150) - lo);
   top.onpointerdown = d => { top.setPointerCapture(d.pointerId); const to = e => seekTo((e.clientX - box.getBoundingClientRect().left) / zoom); to(d); top.onpointermove = to; top.onpointerup = top.onpointercancel = () => top.onpointermove = null; };
@@ -70,15 +64,16 @@ const videos = () => chosen().filter(i => i.kind === 'video');
 $('all').onclick = () => { picked = new Set(S.items.keys()); repick(); };
 const each = (what, list, e) => change(what, () => list.forEach(i => setEdit(i, e)));
 function slide(id, key, what, list) { $(id).oninput = () => { $(id + '_').textContent = $(id).value + '%'; const i = S.items[at]; if (i && list().includes(i)) dress(video, i, { [key]: $(id).value / 100 }); }; $(id).onchange = () => each(what, list(), { [key]: $(id).value / 100 }); }
-slide('vol', 'vol', 'Clip volume', videos); slide('bright', 'bright', 'Picture', chosen); slide('color', 'color', 'Picture', chosen);
+slide('vol', 'vol', 'Clip volume', videos); slide('mus', 'music', 'Music during a clip', chosen); slide('bright', 'bright', 'Picture', chosen); slide('color', 'color', 'Picture', chosen);
 $('speed').onchange = () => { const v = +$('speed').value; change('Speed', () => chosen().forEach(i => { const was = edit(i).speed; setEdit(i, { speed: v }); i.dur = i.dur * was / v; })); };
 $('turn').onclick = () => change('Picture', () => chosen().forEach(i => setEdit(i, { turn: (edit(i).turn + 90) % 360 })));
 $('fill').onclick = () => { const l = chosen(), on = !l.every(i => edit(i).fill); each('Picture', l, { fill: on }); };
-$('reset').onclick = () => change('Put back to normal', () => chosen().forEach(i => { const was = edit(i).speed, { speed, vol, turn, fill, bright, color } = PLAIN; setEdit(i, { speed, vol, turn, fill, bright, color }); i.dur *= was; }));
+$('reset').onclick = () => change('Put back to normal', () => chosen().forEach(i => { const was = edit(i).speed, { speed, vol, music, turn, fill, bright, color } = PLAIN; setEdit(i, { speed, vol, music, turn, fill, bright, color }); i.dur *= was; }));
 function drawProps() {
   const l = chosen(), i = S.items[sel], e = i && edit(i), v = videos(); $('propsBox').disabled = !i;
   $('chosen').textContent = !i ? 'Nothing chosen' : l.length === 1 ? title(i) : `${l.length} clips chosen`; if (!e) return;
   for (const k of ['vol', 'bright', 'color']) { const x = Math.round((k === 'vol' && v.length ? edit(v[0]) : e)[k] * 100); if (document.activeElement !== $(k) || +$(k).value !== x) $(k).value = x; $(k + '_').textContent = x + '%'; }
+  const x = Math.round(e.music * 100); $('mus').value = x; $('mus_').textContent = x + '%'; $('mus').disabled = !S.songs.length;
   $('vol').disabled = !v.some(x => x.sound); $('volNote').textContent = !v.length ? 'Title blocks have no sound.' : $('vol').disabled ? 'The sound is off.' : 'Above 100% is louder only in the finished movie.';
   $('speed').value = e.speed; $('fill').innerHTML = icon('fill') + (l.every(x => edit(x).fill) ? 'Show the whole picture' : 'Fill the screen'); $('begins').lastChild.textContent = JOINS.find(j => j[0] === e.join)?.[1] || '';
 }
@@ -173,8 +168,8 @@ addEventListener('contextmenu', e => {
   if (tile) { stopPlay(); show(n, detailed() ? Math.min(plan[n].len - STEP, Math.max(0, (e.clientX - tile.getBoundingClientRect().left) / zoom)) : 0); } detailed() ? repick() : (drawTrack(), buttons());
   const l = chosen(), more = l.length > 1 ? ` (${l.length})` : '', word = $('sound').textContent, block = l.length === 1 && l[0].kind === 'block', press = id => () => $(id).click(), open = id => () => tab(id);
   const sound = ['sound', word, press('sound'), $('sound').disabled], change_ = block ? [['pencil', 'Change its words', editBlock]] : [], remove = ['trash', 'Remove' + more, press('remove'), false, 'Delete'];
-  menu(e.clientX, e.clientY, detailed() ? [['cut', 'Cut here', press('cut'), false, 'S'], ['before', 'Remove before here', press('before')], ['after', 'Remove after here', press('after')], null, ['list', 'Copy' + more, copyClips, false, 'Ctrl+C'], ['plus', 'Paste after it', pasteClips, !copied.length, 'Ctrl+V'], null, sound, ...change_, ['words', 'Add words', () => { tab('words'); $('wordText').focus(); }], ['star', 'Add elements', open('elements')], ['fill', 'Motion', open('motion')], ['blend', 'Transition before it', open('joins')], ['turn', 'Turn sideways', press('turn')], ['undo', 'Back to normal', press('reset')], null, remove]
-    : [['left', 'Move earlier', press('left'), !n], ['right', 'Move later', press('right'), n === S.items.length - 1], sound, ...change_, null, ['cut', 'Cut or edit it (Detailed)', () => { const k = sel; setMode('detailed'); picked = new Set([sel = k]); draw(); $('track').querySelectorAll('.tile')[k]?.scrollIntoView({ inline: 'nearest' }); }], null, remove]);
+  menu(e.clientX, e.clientY, detailed() ? [['cut', 'Cut here', press('cut'), false, 'S'], ['before', 'Remove before here', press('before')], ['after', 'Remove after here', press('after')], null, ['list', 'Copy' + more, copyClips, false, 'Ctrl+C'], ['plus', 'Paste after it', pasteClips, !copied.length, 'Ctrl+V'], null, sound, ['music', 'Put music under ' + (l.length > 1 ? 'these' : 'it'), () => musicMenu(e.clientX, e.clientY)], ...change_, ['words', 'Add words', () => { tab('words'); $('wordText').focus(); }], ['star', 'Add elements', open('elements')], ['fill', 'Motion', open('motion')], ['blend', 'Transition before it', open('joins')], ['turn', 'Turn sideways', press('turn')], ['undo', 'Back to normal', press('reset')], null, remove]
+    : [['left', 'Move earlier', press('left'), !n], ['right', 'Move later', press('right'), n === S.items.length - 1], sound, ['music', 'Put music under it', () => musicMenu(e.clientX, e.clientY)], ...change_, null, ['cut', 'Cut or edit it (Detailed)', () => { const k = sel; setMode('detailed'); picked = new Set([sel = k]); draw(); $('track').querySelectorAll('.tile')[k]?.scrollIntoView({ inline: 'nearest' }); }], null, remove]);
 });
 
 async function withWords(items) { // the movie maker gets each look as a picture

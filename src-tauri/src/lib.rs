@@ -31,7 +31,7 @@ async fn read_videos(app: State<'_, App>, paths: Vec<PathBuf>, sound: bool) -> R
 async fn read_songs(app: State<'_, App>, paths: Vec<PathBuf>) -> Result<Vec<Song>, String> {
     work(&app, move |e| {
         let mut out = vec![];
-        for p in paths { let i = e.probe(&p)?; if i.audio && i.dur >= 5.0 { out.push(Song { path: p.to_string_lossy().into_owned(), dur: i.dur, start: 0.0, full: i.dur, gap: 0.0 }); } }
+        for p in paths { let i = e.probe(&p)?; if i.audio && i.dur >= 5.0 { out.push(Song { path: p.to_string_lossy().into_owned(), dur: i.dur, start: 0.0, full: i.dur, gap: 0.0, blend: None }); } }
         Ok(out)
     }).await
 }

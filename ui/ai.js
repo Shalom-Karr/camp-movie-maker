@@ -1,6 +1,6 @@
 'use strict';
 // The movie as text that an AI can change, and back again. site/public/ai.txt explains the format to the AI: change both together.
-const AI_NUMBERS = [['speed', 'speed', 0.25, 8], ['volume', 'vol', 0, 2], ['brightness', 'bright', 0.2, 2], ['color', 'color', 0, 2], ['transition_seconds', 'join_len', 0.2, 3], ['elements_seconds', 'bitsSecs', 0, 3600]];
+const AI_NUMBERS = [['speed', 'speed', 0.25, 8], ['volume', 'vol', 0, 2], ['music_during', 'music', 0, 2], ['brightness', 'bright', 0.2, 2], ['color', 'color', 0, 2], ['transition_seconds', 'join_len', 0.2, 3], ['elements_seconds', 'bitsSecs', 0, 3600]];
 const AI_CHOICES = [['turn', 'turn', () => [0, 90, 180, 270]], ['fill_screen', 'fill', () => [true, false]], ['motion', 'motion', () => MOTIONS.map(m => m[0])], ['transition', 'join', () => JOINS.map(j => j[0])], ['elements_move', 'bitsMove', () => ['', 'bounce', 'sway']]];
 const short = v => Math.round(v * 1000) / 1000, isPath = w => w.includes(':'), plainText = o => JSON.stringify(o, sorted);
 
@@ -20,7 +20,7 @@ function aiItem(i, names) {
   if (e.bits.length) o.elements = e.bits.map(({ what, ...b }) => isPath(what) ? { picture: names.get(what), ...b } : { emoji: what, ...b });
   return o;
 }
-const aiSong = (s, names) => ({ song: names.get(s.path), ...(isPart(s) ? { from: short(opens(s)), to: short(ends(s)) } : {}), ...(s.gap ? { silence_before: short(s.gap) } : {}), ...(days(s) ? { from_title: s.from, through_title: s.to } : {}) });
+const aiSong = (s, names) => ({ song: names.get(s.path), ...(isPart(s) ? { from: short(opens(s)), to: short(ends(s)) } : {}), ...(s.gap ? { silence_before: short(s.gap) } : {}), ...(days(s) ? { from_title: s.from, through_title: s.to } : {}), ...(placed(s) ? { begins_in: s.pin, seconds_in: short(s.in) } : {}), ...(s.vol !== undefined ? { volume: s.vol } : {}), ...(s.levels?.length ? { volume_parts: s.levels.map(l => ({ from: short(l.from), to: short(l.to), volume: l.vol })) } : {}) });
 async function forAI() {
   const { all, names } = aiFiles(), files = { videos: {}, songs: {}, pictures: {} }; for (const [p, { kind, secs }] of all) files[kind][names.get(p)] = short(secs);
   const rows = l => l.length ? `[\n${l.map(x => '      ' + JSON.stringify(x)).join(',\n')}\n    ]` : '[]', s = JSON.stringify, songs = S.songs.filter(x => x.gap !== NEVER);
@@ -57,9 +57,11 @@ function fromAI(text) { // { items, songs, volume } or { wrong: [what to fix] };
     Object.assign(e, { start: a }); i.dur = (b - a) / e.speed; if (plainText({ ...e, full: 0 }) !== plainText(PLAIN) || b < full) i.edit = e; return i;
   });
   const songs = m.songs.map((o, n) => {
-    const at = `Song ${n + 1}`; if (!object(o)) return wrong.push(`${at} is not an object.`); for (const [k, edge] of [['from_title', 'start'], ['through_title', 'end']]) if ((k in o || 'from_title' in o || 'through_title' in o) && o[k] !== edge && !m.items.some(i => i?.id && i.id === o[k])) wrong.push(`${at}: "${k}" has to be "${edge}" or the "id" of an item in "items".`); const old = oldSongs.get(plainText(o)); if (old) return again(old); known(at, o, ['song', 'from', 'to', 'silence_before', 'from_title', 'through_title']);
-    const p = path('songs', o.song); if (!p) return wrong.push(`${at}: there is no song called ${JSON.stringify(o.song ?? '')} in this movie.`); const full = all.get(p).secs, [a, b] = span(at, o, full, LEAST);
-    return { path: p, start: a, dur: b - a, full, gap: number(at, o, 'silence_before', 0, NEVER - 1, 0), ...(o.from_title ? { from: o.from_title, to: o.through_title } : {}) };
+    const at = `Song ${n + 1}`; if (!object(o)) return wrong.push(`${at} is not an object.`); for (const [k, edge] of [['from_title', 'start'], ['through_title', 'end']]) if ((k in o || 'from_title' in o || 'through_title' in o) && o[k] !== edge && !m.items.some(i => i?.id && i.id === o[k])) wrong.push(`${at}: "${k}" has to be "${edge}" or the "id" of an item in "items".`); const old = oldSongs.get(plainText(o)); if (old) return again(old); known(at, o, ['song', 'from', 'to', 'silence_before', 'from_title', 'through_title', 'begins_in', 'seconds_in', 'volume', 'volume_parts']); const own = 'begins_in' in o; if (own && !m.items.some(i => i?.id && i.id === o.begins_in)) wrong.push(`${at}: "begins_in" has to be the "id" of an item in "items".`); if (own && 'from_title' in o) wrong.push(`${at}: use "begins_in" or "from_title", not both.`);
+    const p = path('songs', o.song); if (!p) return wrong.push(`${at}: there is no song called ${JSON.stringify(o.song ?? '')} in this movie.`); const full = all.get(p).secs, [a, b] = span(at, o, full, own ? SHORT : LEAST), more = {}; if ('volume' in o) more.vol = number(at, o, 'volume', 0, 2, 1);
+    if (o.volume_parts && !Array.isArray(o.volume_parts)) wrong.push(`${at}: "volume_parts" has to be a list.`); else if (o.volume_parts?.length) more.levels = o.volume_parts.map((l, k) => { const here = `${at}, volume part ${k + 1}`; if (!object(l)) return wrong.push(`${here} is not an object.`); known(here, l, ['from', 'to', 'volume']); const [from, to] = span(here, l, full, HALF); return { from, to, vol: number(here, l, 'volume', 0, 2, 1) }; });
+    if (own) return { path: p, start: a, dur: b - a, full, pin: o.begins_in, in: number(at, o, 'seconds_in', 0, 36000, 0), at: 0, ...more };
+    return { path: p, start: a, dur: b - a, full, ...more, gap: number(at, o, 'silence_before', 0, NEVER - 1, 0), ...(o.from_title ? { from: o.from_title, to: o.through_title } : {}) };
   });
   known('The movie', m, ['name', 'length', 'items', 'songs', 'music_volume', 'after_last_song', ...(m === d ? ['camp_movie', 'guide', 'how_to_edit', 'files'] : [])]);
   const volume = number('The movie', m, 'music_volume', 0, 1, S.volume), quiet = S.songs.some(s => s.gap === NEVER) ? 'silence' : 'repeat';

@@ -26,10 +26,10 @@ let label = '';
 const copy = () => JSON.stringify({ items: S.items, songs: S.songs, volume: S.volume });
 // f changes the list; then (if given) puts the player where it should be, otherwise it stays on the same clip
 function change(what, f, then) {
-  const old = copy(), clip = S.items[at], src = video.currentTime, had = chosen(); f(); if (copy() === old) return draw();
+  const old = copy(), was = spots(), clip = S.items[at], src = video.currentTime, had = chosen(); f(); if (copy() === old) return draw();
   label = what; back.push(old); if (back.length > 100) back.shift(); ahead = [];
   sel = Math.max(0, Math.min(sel, S.items.length - 1)); picked = new Set(had.map(i => S.items.indexOf(i)).filter(n => n >= 0)); if (!picked.has(sel)) picked = new Set([sel]);
-  measure(); const n = detailed() ? S.items.indexOf(clip) : sel;
+  measure(); if (keepPlaces(was)) measure(); const n = detailed() ? S.items.indexOf(clip) : sel;
   if (then) then(); else if (clip && S.items[n] === clip) { at = n; const e = edit(clip); show(n, Math.max(0, Math.min((src - e.start) / e.speed, plan[n].len - 0.04))); } else { stopPlay(); show(n < 0 ? Math.max(0, Math.min(at, S.items.length - 1)) : n); }
   draw();
 }
@@ -91,31 +91,40 @@ function drawTrack() {
     const b = el('button', `tile ${i.kind}${n === sel ? ' sel' : ''}`, `<span class="tag"></span><span class="pic"><time>${clock(i.dur)}</time></span><span class="name"></span><i></i>`);
     b.querySelector('.tag').innerHTML = i.kind === 'block' ? icon('text') + (n + 1) : icon(i.sound ? 'sound' : 'quiet') + (n + 1); b.querySelector('.name').textContent = b.title = title(i);
     grab(b, { from: n }); picture(b.querySelector('.pic'), i);
-    b.onclick = () => { stopPlay(); picked = new Set([sel = n]); show(n); t.querySelectorAll('.tile').forEach((e, k) => e.classList.toggle('sel', k === n)); buttons(); };
+    b.onclick = () => { choose(); stopPlay(); picked = new Set([sel = n]); show(n); t.querySelectorAll('.tile').forEach((e, k) => e.classList.toggle('sel', k === n)); buttons(); };
     b.ondblclick = () => i.kind === 'block' && editBlock();
     t.append(b);
   });
-  t.scrollLeft = x; t.children[sel]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (S.items.length) t.append(songLane()); t.scrollLeft = x; t.children[sel]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 // dragging: press on a picture, move, let go over the movie row
 let press = null, held = null, ghost, mouse, crawl, justDropped = false;
-function grab(e, what) { e.onpointerdown = d => { if (!d.button) press = { x: d.clientX, y: d.clientY, e, what }; }; }
+function grab(e, what) { e.onpointerdown = d => { if (!d.button && !(what.song && d.target.closest('button, select'))) press = { x: d.clientX, y: d.clientY, e, what }; }; }
 const place = x => { const k = [...$('track').querySelectorAll('.tile')].findIndex(e => { const r = e.getBoundingClientRect(); return x < r.left + r.width / 2; }); return k < 0 ? S.items.length : k; };
 const over = () => mouse.y > $('track').getBoundingClientRect().top - 40;
 function mark(n) { $('track').querySelectorAll('.tile').forEach((e, k) => e.classList.toggle('before', k === n)); [...$('track').querySelectorAll('.tile')].pop()?.classList.toggle('after', n === S.items.length); }
 function letGo(drop) {
-  press = null; if (!held) return; const d = held, n = drop && over() ? place(mouse.x) : -1;
-  held = null; clearInterval(crawl); ghost.remove(); mark(-1); document.querySelectorAll('.drag').forEach(e => e.classList.remove('drag')); justDropped = true; setTimeout(() => justDropped = false);
+  press = null; if (!held) return; const d = held; showSnap(null); if (d.song) return letSongGo(d.song, drop); const n = drop && over() ? place(mouse.x) : -1;
+  dropped();
   if (n >= 0) d.item ? insert([d.item], n) : move(detailed() && picked.has(d.from) ? [...picked].sort((a, b) => a - b) : [d.from], n);
 }
+function dropped() { held = null; clearInterval(crawl); ghost.remove(); mark(-1); document.querySelectorAll('.drag').forEach(e => e.classList.remove('drag')); justDropped = true; setTimeout(() => justDropped = false); }
+// a song from the list goes under the videos, or to another place in the list
+const dropTime = x => { const b = document.querySelector('#track .songs'); if (!b) return 0; const t = Math.max(0, Math.min(total(), tOf(x - b.getBoundingClientRect().left))); return snapTo(t) ?? t; };
+const rowAt = () => { const r = $('songList').getBoundingClientRect(); if (mouse.x < r.left || mouse.x > r.right || over()) return -1; const l = [...$('songList').children], k = l.findIndex(e => { const b = e.getBoundingClientRect(); return b.height && mouse.y < b.top + b.height / 2; }); return k < 0 ? l.length : k; };
+function letSongGo(s, drop) {
+  const to = rowAt(), there = drop && over(); dropped(); if (!drop) return; if (there) return placeSong(s, S.items.length ? dropTime(mouse.x) : 0);
+  const n = S.songs.indexOf(s); if (to >= 0 && to !== n && to !== n + 1) change('Moved', () => { S.songs.splice(n, 1); S.songs.splice(to > n ? to - 1 : to, 0, s); });
+}
+const aim = () => { if (!held.song) return mark(over() ? place(mouse.x) : -1); showSnap(over() && S.items.length ? dropTime(mouse.x) : null); const k = rowAt(); [...$('songList').children].forEach((e, n, l) => { e.classList.toggle('before', n === k); e.classList.toggle('after', n === l.length - 1 && k === l.length); }); };
 addEventListener('pointermove', e => {
   if (!press) return; if (!e.buttons) return letGo(false); mouse = { x: e.clientX, y: e.clientY };
   if (!held) {
     if (Math.hypot(mouse.x - press.x, mouse.y - press.y) < 7) return;
-    held = press.what; ghost = press.e.cloneNode(true); ghost.classList.add('ghost'); document.body.append(ghost); press.e.classList.add('drag');
-    crawl = setInterval(() => { const t = $('track'), r = t.getBoundingClientRect(); if (!over()) return; if (mouse.x < r.left + 70) t.scrollLeft -= 16; if (mouse.x > r.right - 70) t.scrollLeft += 16; mark(place(mouse.x)); }, 30);
+    held = press.what; ghost = held.song ? el('div', 'song', '<span></span>') : press.e.cloneNode(true); if (held.song) ghost.firstChild.textContent = file(held.song.path); ghost.classList.add('ghost'); document.body.append(ghost); press.e.classList.add('drag');
+    crawl = setInterval(() => { const t = $('track'), r = t.getBoundingClientRect(); if (!over()) return; if (mouse.x < r.left + 70) t.scrollLeft -= 16; if (mouse.x > r.right - 70) t.scrollLeft += 16; aim(); }, 30);
   }
-  ghost.style.transform = `translate(${mouse.x + 10}px, ${mouse.y + 10}px)`; mark(over() ? place(mouse.x) : -1);
+  ghost.style.transform = `translate(${mouse.x + 10}px, ${mouse.y + 10}px)`; aim();
 });
 addEventListener('pointerup', () => letGo(true)); addEventListener('pointercancel', () => letGo(false));
 addEventListener('click', e => { if (justDropped) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -138,11 +147,11 @@ function drawLibrary() {
 function drawSongs() {
   $('volume').value = S.volume * 100;
   $('songList').replaceChildren(...S.songs.map((s, n) => {
-    const r = el('div', 'song', `<span></span><small class="dim">${s.gap && s.gap !== NEVER ? clock(s.gap) + ' without music, then ' : ''}${songTime(s)}${whenPlays(s, n)}</small><button>${icon('cut')}Use a part</button><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [p, u, d, x] = r.querySelectorAll('button');
-    r.querySelector('span').textContent = r.title = file(s.path); u.disabled = !n; d.disabled = n === S.songs.length - 1;
-    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => change('Removed the song ' + file(s.path), () => S.songs.splice(n, 1)); p.onclick = () => songPart(n, true); if (s.gap !== NEVER) r.append(dayPicker(s, n)); return r;
+    const r = el('div', 'song', `<span></span><small class="dim">${s.gap && s.gap !== NEVER ? clock(s.gap) + ' without music, then ' : ''}${songTime(s)}${whenPlays(s, n)}</small><button>${icon('pencil')}${placed(s) ? 'Edit' : 'Use a part'}</button><button>${icon('up')}Up</button><button>${icon('down')}Down</button><button>${icon('trash')}Remove</button>`), [p, u, d, x] = r.querySelectorAll('button');
+    r.querySelector('span').textContent = file(s.path); u.disabled = !n; d.disabled = n === S.songs.length - 1;
+    const to = k => () => change('Moved', () => S.songs.splice(k, 0, S.songs.splice(n, 1)[0])); u.onclick = to(n - 1); d.onclick = to(n + 1); x.onclick = () => change('Removed the song ' + file(s.path), () => S.songs.splice(n, 1)); p.onclick = () => { if (!placed(s)) return songPart(n); const k = music.findIndex(m => m.n === n && m.at < total()); if (k < 0) say('This song does not play now', 'Another song lies over it, or the movie ends before it. Drag it to another place first.'); else editSong(k); };
+    r.hidden = s.gap === NEVER; r.append(dayPicker(s, n)); grab(r, { song: s }); r.title = 'Drag it under the videos, to the place where it should begin'; return r;
   }));
-  $('musicRow').replaceChildren(...(S.songs.length ? S.songs : [null]).map(s => { const b = el('button', '', icon('music') + '<span></span>'); b.querySelector('span').textContent = s ? file(s.path) : 'No music yet. Add songs'; b.onclick = () => tab('music'); return b; }));
 }
 function tab(n) { document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === n)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === n)); }
 function pick(n) { stopPlay(); sel = Math.max(0, Math.min(n, S.items.length - 1)); picked = new Set([sel]); show(sel); draw(); $('track').querySelectorAll('.tile')[sel]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -169,7 +178,7 @@ $('blockForm').onsubmit = async e => {
 };
 onkeydown = e => {
   if (e.target.matches('input:not([type=range]), select, textarea') || document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase(); if (big) return bigKeys(e, k);
-  if (e.ctrlKey && k === 'z') $('undo').click(); else if (e.ctrlKey && k === 'y') $('redo').click(); else if (k === 'delete') $('remove').click(); else if (k === ' ') $('play').click(); else if (k === 'f11' || (k === 'f' && !e.ctrlKey)) full(true); else if (!detailed()) return; else if (e.ctrlKey && k === 'a') $('all').click(); else if (e.ctrlKey && k === 'c') copyClips(); else if (e.ctrlKey && k === 'v') pasteClips(); else if (!e.ctrlKey && k === 's') $('cut').click();
+  if (e.ctrlKey && k === 'z') $('undo').click(); else if (e.ctrlKey && k === 'y') $('redo').click(); else if (k === 'delete') { const m = songNow(); if (m >= 0) takeOff(m); else $('remove').click(); } else if (k === ' ') $('play').click(); else if (k === 'f11' || (k === 'f' && !e.ctrlKey)) full(true); else if (!detailed()) return; else if (e.ctrlKey && k === 'a') $('all').click(); else if (e.ctrlKey && k === 'c') copyClips(); else if (e.ctrlKey && k === 'v') pasteClips(); else if (!e.ctrlKey && k === 's') $('cut').click();
   else if ((k === 'arrowleft' || k === 'arrowright') && !e.target.matches('input')) { stopPlay(); seekTo(here() + (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 1 : STEP)); } else return; e.preventDefault();
 };
 
@@ -184,7 +193,7 @@ document.querySelectorAll('.close').forEach(b => b.onclick = () => $('exportBox'
 let began = 0;
 $('go').onclick = async () => {
   S.name = $('movieName').value.trim() || S.name; draw(); part('working'); $('bar').value = 0; $('step').textContent = 'Starting'; $('left_').textContent = ''; $('stop').disabled = false; began = Date.now();
-  try { movie = await call('make_movie', { project: { items: await withWords(S.items), songs: forMovie(), volume: S.volume, folder: S.folder, name: S.name } }); $('doneWhere').textContent = movie; part('done'); }
+  try { movie = await call('make_movie', { project: { items: await withWords(S.items), songs: forMovie(), levels: levels(), volume: S.volume, folder: S.folder, name: S.name } }); $('doneWhere').textContent = movie; part('done'); }
   catch (e) { $('exportBox').close(); if (e !== 'stopped') await say('The movie was not made', String(e)); else await say('Stopped', 'The parts that were done are kept, so it goes faster next time.'); }
 };
 T.event.listen('progress', ({ payload: [text, pct] }) => { $('step').textContent = text; $('bar').value = pct; const s = (Date.now() - began) / 1000; if (pct > 4 && s > 8) $('left_').textContent = `${Math.round(pct)}% done, about ${Math.max(1, Math.round(s * (100 - pct) / pct / 60))} min left`; });

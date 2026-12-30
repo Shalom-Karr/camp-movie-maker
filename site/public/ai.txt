@@ -36,6 +36,7 @@ A TITLE BLOCK (a blue picture with big words, 2 seconds long)
 EXTRAS, for clips and title blocks. Leave out what you do not need.
 - "speed": 0.25 to 8. 1 is normal, 2 is twice as fast.
 - "volume": 0 to 2. 1 is normal. Only matters with "sound": true.
+- "music_during": 0 to 2, how loud the music is during this clip. 1 is normal, 0.3 is quiet, 0 is no music.
 - "brightness": 0.2 to 2, "color": 0 to 2. 1 is normal, color 0 is black and white.
 - "turn": 0, 90, 180 or 270 degrees clockwise.
 - "fill_screen": true cuts off the edges so there are no black bars.
@@ -54,13 +55,18 @@ EXTRAS, for clips and title blocks. Leave out what you do not need.
 
 A SONG
 {"song": "summer.mp3", "from": 0, "to": 95, "silence_before": 5}
-- "from" and "to" work as in a video clip. Every piece has to be at least 5 seconds long.
+- "from" and "to" work as in a video clip. Every piece has to be at least 5 seconds long, or 1 second with "begins_in".
 - "silence_before": seconds with no music before it. Left out or 0 means it blends with the song before it for 2 seconds.
 - To keep a song on certain days, so it does not change in the middle of a day, give it "from_title" and "through_title":
   {"song": "summer.mp3", "from_title": "mon", "through_title": "tue"}
   Both are the "id" of a title block in "items", for example {"title": "POOL DAY", "top": "MONDAY", "id": "mon"}. Add an "id" yourself if the title has none: any short word that no other item has. For one day, use the same id twice. "from_title" can also be "start" (of the movie) and "through_title" can be "end".
   The song begins at the first title and plays until the title block after the last one. A short song starts over, a long one stops there. Songs with the same two titles play one after the other. "silence_before" does nothing on these songs.
-- Songs without titles play in order in the rest of the movie. They are not tied to clips.
+- To put a song at one exact place, for example under one or two videos, give it "begins_in" and "seconds_in":
+  {"song": "summer.mp3", "from": 30, "to": 75, "begins_in": "pool", "seconds_in": 0}
+  "begins_in" is the "id" of the clip or title block where it begins (add an "id" if it has none) and "seconds_in" is how long after the beginning of that clip. It plays once, for as long as "from" and "to" say. To end with a clip, count the seconds of the clips it covers (a clip lasts "to" minus "from", divided by its "speed"). It replaces the music that would play there; the other songs go on underneath and are heard again after it. Do not use it together with "from_title".
+- "volume": 0 to 2, how loud this song is. 1 is normal.
+- "volume_parts": parts of the song that are louder or quieter: [{"from": 40, "to": 44, "volume": 0.3}]. "from" and "to" are seconds in the song file.
+- Songs with none of these play in order in the rest of the movie. They are not tied to clips.
 
 EXAMPLE OF A WHOLE ANSWER
 {"camp_movie": 1, "movie": {

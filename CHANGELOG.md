@@ -1,5 +1,14 @@
 # Changes
 
+## 1.10.0
+- Songs lie on a track under the videos, also in Simple. Drag a song from the Music list to the place where it should begin, drag it along the track, or drag its ends. It catches the beginning and end of the videos.
+- Double-click a song to edit it with its videos above it: choose exactly where it begins and ends and which part of the song you hear, and watch it while you do.
+- Right click a video, or a few chosen videos, and choose Put music under it. Fit to the videos makes a song begin and end with them.
+- Make the music louder or quieter for one video, for a whole song, or for a few seconds of it.
+- A song you placed moves along with its video. The other songs stay where they are.
+- Drag videos and songs into the program from a folder of Windows.
+- Click a song on the track and press Delete to take it off.
+
 ## 1.9.0
 - A song can stay on the days you choose: in Music, pick the title where it starts and the title where it ends. It can be one day or many. It starts over if it is short, stops there if it is long, and follows the titles when you move or cut clips.
 - Songs without days play in order in the rest of the movie.

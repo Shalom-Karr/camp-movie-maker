@@ -35,6 +35,14 @@ async function fit() {
 function resize(by) { taste = by ? Math.round(10 * Math.max(-0.4, Math.min(0.6, taste + by))) / 10 : 0; localStorage.taste = taste; return fit(); }
 addEventListener('resize', () => { clearTimeout(fit.t); fit.t = setTimeout(fit, 100); }); addEventListener('keydown', e => { const by = { '-': -0.1, '=': 0.1, '+': 0.1, 0: 0 }[e.key]; if (e.ctrlKey && by !== undefined) { e.preventDefault(); resize(by); } });
 
+// files dragged in from a folder of Windows
+async function dropFiles(paths, x, y) {
+  if (document.querySelector('dialog[open]') || !$('busy').hidden || big) return; const are = l => paths.filter(p => l.includes(p.split('.').pop().toLowerCase())), v = are(VIDEO), s = are(SONG), movie_ = paths.find(p => /\.skvid$/i.test(p)), t = $('track').getBoundingClientRect(), at_ = s.length && S.items.length && y > t.top ? dropTime(x) : null;
+  if (movie_) return openFile(movie_); if (v.length) await addVideos(v); if (s.length) { const n = S.songs.length; await addSongs(s); if (at_ !== null && s.length === 1 && S.songs.length > n) placeSong(S.songs.at(-1), at_); }
+  if (!v.length && !s.length) say('That cannot be used here', 'Drag in videos or songs.');
+}
+T.webview.getCurrentWebview().onDragDropEvent(({ payload: p }) => { if (p.type === 'drop' && p.paths.length) dropFiles(p.paths, p.position.x / devicePixelRatio, p.position.y / devicePixelRatio); });
+
 T.event.listen('open-file', ({ payload }) => openFile(payload));
 
 // ---- updates: signed releases on GitHub, checked and installed by Tauri's updater

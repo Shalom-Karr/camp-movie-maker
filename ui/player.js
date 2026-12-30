@@ -1,6 +1,6 @@
 'use strict';
 // Where every clip sits in the movie, and watching it before it is made. engine.rs (pieces) counts the same way.
-const PLAIN = { start: 0, full: 0, speed: 1, vol: 1, turn: 0, fill: false, bright: 1, color: 1, join: '', join_len: 1, caption: null, motion: '', bits: [], bitsSecs: 0, bitsMove: '' };
+const PLAIN = { start: 0, full: 0, speed: 1, vol: 1, music: 1, turn: 0, fill: false, bright: 1, color: 1, join: '', join_len: 1, caption: null, motion: '', bits: [], bitsSecs: 0, bitsMove: '' };
 const edit = i => ({ ...PLAIN, ...i.edit }), setEdit = (i, e) => i.edit = { ...edit(i), full: edit(i).full || i.dur, ...e };
 const blends = i => i && !['', 'cut'].includes(edit(i).join), frames = i => Math.max(1, Math.round(i.dur * 25));
 let plan = [], length = 0;
@@ -56,15 +56,15 @@ function show(n, from = 0) {
 function seekTo(t) { if (!S.items.length) return; t = Math.max(0, Math.min(t, total() - 0.04)); let n = plan.findIndex(p => t < p.at + p.len); if (n < 0) n = plan.length - 1; const moved = n !== at; show(n, t - plan[n].at); if (playing) startPlay(); if (moved && !detailed()) { sel = n; picked = new Set([n]); drawTrack(); buttons(); } }
 function tick() {
   if (!S.items[at]) return; const t = here(), all = total(); if (document.activeElement !== $('seek') || playing) $('seek').value = 1000 * t / all; $('clock').textContent = `${clock(t)} / ${clock(all)}`;
-  if (detailed()) line(t); else document.querySelectorAll('.tile i').forEach((e, k) => e.style.width = k === at ? 100 * local() / plan[at].len + '%' : 0);
+  if (tuning) tuneLine(); if (detailed()) line(t); else document.querySelectorAll('.tile i').forEach((e, k) => e.style.width = k === at ? 100 * local() / plan[at].len + '%' : 0);
 }
 function tune() { // the music, at the same place as in the finished movie
   if (!playing || !S.songs.length) return song.pause();
   const h = here(), k = music.findLastIndex(m => m.at <= h), m = music[k], s = m && S.songs[m.n], stop = music[k + 1]?.gap, left = m ? m.at + m.dur - h : 0; if (left <= 0) return song.pause(); // a space without music
-  const u = T.core.convertFileSrc(s.path), t = opens(s) + h - m.at; if (song.getAttribute('src') !== u) { song.src = u; song.currentTime = t; } else if (Math.abs(song.currentTime - t) > (song.paused ? 0.1 : 1.5)) song.currentTime = t;
-  song.volume = S.volume * (S.items[at].sound ? 0.25 : 1) * (stop ? Math.min(1, left) : 1); song.play().catch(() => {});
+  const u = T.core.convertFileSrc(s.path), t = inFile(m) + h - m.at; if (song.getAttribute('src') !== u) { song.src = u; song.currentTime = t; } else if (Math.abs(song.currentTime - t) > (song.paused ? 0.1 : 1.5)) song.currentTime = t;
+  song.volume = Math.min(1, S.volume * (S.items[at].sound ? 0.25 : 1) * (stop ? Math.min(1, left) : 1) * (levelAt(h) ?? 1)); song.play().catch(() => {});
 }
-function face() { $('play').innerHTML = icon(playing ? 'pause' : 'play') + `<span>${playing ? 'Pause' : 'Play'}</span>`; if (!playing) document.body.classList.remove('idle'); }
+function face() { $('play').innerHTML = icon(playing ? 'pause' : 'play') + `<span>${playing ? 'Pause' : 'Play'}</span>`; if (!playing) document.body.classList.remove('idle'); if (tuning) tuneLine(); }
 function startPlay() { if (!S.items.length) return; if (at === S.items.length - 1 && left() < 0.06) show(0); playing = true; face(); cue(); video.play().catch(() => {}); clearInterval(clockwork); clockwork = setInterval(pulse, 33); if (video.error) trouble(); }
 function stopPlay() { playing = false; clearInterval(clockwork); video.pause(); spare.pause(); song.pause(); face(); }
 function pulse() { if (!playing) return; if (video.ended || left() <= 0.02) return next(); paint(); tick(); tune(); }

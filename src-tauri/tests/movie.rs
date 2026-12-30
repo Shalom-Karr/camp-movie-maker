@@ -53,7 +53,7 @@ fn makes_the_whole_movie() {
     // with no setup file: everything by name, with its own sound, and no blocks
     let (all, notes) = e.arrange(&v, None).unwrap(); assert_eq!((all.len(), notes.len()), (7, 0)); assert!(all.iter().all(|i| i.kind == "video" && i.sound != i.path.contains("high chair")));
 
-    let mut p = Project { items, songs: vec![Song { path: song.to_string_lossy().into(), dur: 9.0, start: 0.0, full: 9.0, gap: 0.0 }], volume: 0.8, folder: t.join("out").to_string_lossy().into(), name: "My: movie?".into() };
+    let mut p = Project { items, songs: vec![Song { path: song.to_string_lossy().into(), dur: 9.0, start: 0.0, full: 9.0, gap: 0.0, blend: None }], volume: 0.8, folder: t.join("out").to_string_lossy().into(), name: "My: movie?".into(), levels: vec![] };
     let (mut last, go) = (0.0, AtomicBool::new(false));
     let f = e.make(&p, &mut |_, pct| { assert!(pct >= last - 0.01, "{pct} after {last}"); last = pct; }, &go).unwrap();
     assert_eq!((f.file_name().unwrap().to_str().unwrap(), last), ("My movie.mp4", 100.0));
@@ -89,8 +89,8 @@ fn parts_of_songs() {
     let k = Kit::new("parts_of_songs"); let song = k.t.join("song.wav"); // 10 seconds each of a low, a middle and a high tone
     ff(&k.e, &["-f", "lavfi", "-i", "sine=f=300:d=10", "-f", "lavfi", "-i", "sine=f=1000:d=10", "-f", "lavfi", "-i", "sine=f=3000:d=10", "-filter_complex", "[0][1][2]concat=n=3:v=0:a=1"], &song);
     let red = k.t.join("red.mp4"); ff(&k.e, &["-f", "lavfi", "-i", "color=red:s=320x180:r=25:d=40", "-pix_fmt", "yuv420p"], &red);
-    let part = |start: f64, dur: f64| Song { path: song.to_string_lossy().into(), dur, start, full: 30.0, gap: 0.0 };
-    let make = |name: &str, dur: f64, songs: Vec<Song>| { let i = Item { dur, ..k.e.video(&red, false).unwrap().unwrap() }; k.e.make(&Project { items: vec![i], songs, volume: 1.0, folder: k.t.join(name).to_string_lossy().into(), name: name.into() }, &mut |_, _| {}, &AtomicBool::new(false)).unwrap() };
+    let part = |start: f64, dur: f64| Song { path: song.to_string_lossy().into(), dur, start, full: 30.0, gap: 0.0, blend: None };
+    let make = |name: &str, dur: f64, songs: Vec<Song>| { let i = Item { dur, ..k.e.video(&red, false).unwrap().unwrap() }; k.e.make(&Project { items: vec![i], songs, volume: 1.0, folder: k.t.join(name).to_string_lossy().into(), name: name.into(), levels: vec![] }, &mut |_, _| {}, &AtomicBool::new(false)).unwrap() };
     let hears = |f: &Path, at: f64, hz: u32| for x in [300, 1000, 3000] { let l = tone(&k.e, f, x, at); assert!(if x == hz { l > -35.0 } else { l < -45.0 }, "{x} Hz at {at}: {l}, expected {hz}"); };
     // only the middle, over and over
     let f = make("middle", 25.0, vec![part(11.0, 8.0)]); for at in [1.0, 5.0, 11.0, 17.0, 21.0] { hears(&f, at, 1000); }
@@ -102,6 +102,12 @@ fn parts_of_songs() {
     let wait = |s: Song, gap: f64| Song { gap, ..s };
     let f = make("space", 38.0, vec![wait(part(0.0, 10.0), 3.0), wait(part(10.0, 10.0), 5.0)]); hears(&f, 1.0, 0); hears(&f, 4.0, 300); hears(&f, 12.0, 300); hears(&f, 15.0, 0); hears(&f, 17.0, 0); hears(&f, 19.0, 1000); hears(&f, 25.0, 1000); hears(&f, 30.0, 300);
     let f = make("end", 20.0, vec![part(0.0, 10.0), wait(part(0.0, 10.0), 36000.0)]); hears(&f, 5.0, 300); hears(&f, 12.0, 0); hears(&f, 18.0, 0);
+    // short pieces at places the window worked out: 2 seconds, a space, 3 seconds, then straight on
+    let set = |s: Song, gap: f64, blend: f64| Song { gap, blend: Some(blend), ..s };
+    let f = make("places", 14.0, vec![set(part(11.0, 2.0), 1.0, 0.0), set(part(21.0, 3.0), 2.0, 0.0), set(part(24.0, 3.0), 0.0, 0.0), set(part(1.0, 8.0), 0.0, 1.0), wait(part(0.0, 10.0), 36000.0)]); hears(&f, 0.4, 0); hears(&f, 1.6, 1000); hears(&f, 4.0, 0); hears(&f, 6.0, 3000); hears(&f, 8.4, 3000); hears(&f, 11.5, 300);
+    // quieter from second 3 to second 6
+    let i = Item { dur: 12.0, ..k.e.video(&red, false).unwrap().unwrap() }; let f = k.e.make(&Project { items: vec![i], songs: vec![Song { full: 30.0, ..part(0.0, 10.0) }], volume: 1.0, folder: k.t.join("levels").to_string_lossy().into(), name: "levels".into(), levels: vec![(3.0, -0.9), (6.0, 0.9)] }, &mut |_, _| {}, &AtomicBool::new(false)).unwrap();
+    let (a, b, c) = (tone(&k.e, &f, 300, 2.0), tone(&k.e, &f, 300, 4.5), tone(&k.e, &f, 300, 7.0)); assert!((a - b - 20.0).abs() < 2.0 && (a - c).abs() < 3.0, "{a} {b} {c}");
     assert!(k.e.wave(&song).unwrap().exists());
     assert!(k.e.title_image(b"x").unwrap().parent().unwrap().ends_with("titles")); // Free up space clears this folder, so no title block may be in it
 }
@@ -111,7 +117,7 @@ fn stops_and_says_what_is_wrong() {
     let (e, t) = setup("wrong");
     clip(&e, t.join("in/bedtime.mp4"), "1280x720", "25", true);
     let (items, _) = e.arrange(&t.join("in"), None).unwrap();
-    let mut p = Project { items, songs: vec![], volume: 1.0, folder: t.join("out").to_string_lossy().into(), name: String::new() };
+    let mut p = Project { items, songs: vec![], volume: 1.0, folder: t.join("out").to_string_lossy().into(), name: String::new(), levels: vec![] };
     assert_eq!(e.make(&p, &mut |_, _| {}, &AtomicBool::new(true)).unwrap_err(), STOPPED);
     p.items[0].path = "C:/gone.mp4".into();
     assert!(e.make(&p, &mut |_, _| {}, &AtomicBool::new(false)).unwrap_err().contains("not there any more"));
@@ -132,7 +138,7 @@ impl Drop for Kit { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.t
 impl Kit {
     fn new(name: &str) -> Kit { let (e, t) = setup(name); Kit { e, t } }
     fn build(&self, name: &str, items: Vec<Item>) -> PathBuf {
-        let p = Project { items, songs: vec![], volume: 1.0, folder: self.t.join("out").join(name).to_string_lossy().into(), name: name.into() };
+        let p = Project { items, songs: vec![], volume: 1.0, folder: self.t.join("out").join(name).to_string_lossy().into(), name: name.into(), levels: vec![] };
         self.e.make(&p, &mut |_, _| {}, &AtomicBool::new(false)).unwrap()
     }
     /// red, then green, then blue, two seconds each; a beep only while it is green

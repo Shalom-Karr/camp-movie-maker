@@ -16,6 +16,7 @@
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4zM17 9.5l4.5 5M21.5 9.5l-4.5 5"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="m4 20 1-4L16.500 4.500l3 3L8 19z"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 5v14M20 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5v14L8 12zM6 5v14"/></symbol>
@@ -99,7 +100,7 @@
     </div>
     <div class="pane" id="music">
       <div class="row"><button id="addSongs"><svg><use href="#i-plus"/></svg>Add songs</button><label class="vol">Music volume<input type="range" id="volume" min="0" max="100"></label></div>
-      <p class="dim">Songs play in this order and start over until the movie ends. <b>Plays from</b> keeps a song on the day or days you choose. The music gets quiet by itself where a video has its own sound.</p>
+      <p class="dim">Songs play in this order and start over until the movie ends. <b>Drag a song under the videos</b> to put it at one place, or use <b>Plays from</b> to keep it on some days. The music gets quiet by itself where a video has its own sound.</p>
       <div id="songList"></div>
     </div>
   </section>
@@ -110,6 +111,7 @@
   </section>
   <fieldset id="propsBox"><h2 id="chosen"></h2>
     <label>Volume <output id="vol_"></output><input type="range" id="vol" min="0" max="200" step="5"></label><small class="dim" id="volNote"></small>
+    <label>Music during it <output id="mus_"></output><input type="range" id="mus" min="0" max="200" step="5"></label>
     <label>Speed<select id="speed"><option value="0.25">Very slow (quarter)</option><option value="0.5">Slow (half)</option><option value="0.75">A little slower</option><option value="1">Normal</option><option value="1.25">A little faster</option><option value="1.5">Faster (1.5x)</option><option value="2">Twice as fast</option><option value="4">4 times as fast</option><option value="8">8 times as fast</option></select></label>
     <label>Brightness <output id="bright_"></output><input type="range" id="bright" min="20" max="200" step="5"></label>
     <label>Color <output id="color_"></output><input type="range" id="color" min="0" max="200" step="5"></label>
@@ -128,7 +130,6 @@
     <span id="total"></span>
   </div>
   <div id="track"></div>
-  <div id="musicRow"></div>
 </section>
 
 <dialog id="exportBox">
@@ -146,6 +147,12 @@
   <div class="row"><button type="button" id="partPlay" class="wide"></button><button type="button" id="partStart"><svg><use href="#i-before"/></svg>Start at the line</button><button type="button" id="partEnd"><svg><use href="#i-after"/></svg>End at the line</button><button type="button" id="partCut" title="Makes two pieces of it, to move or remove one"><svg><use href="#i-cut"/></svg>Cut in two</button></div>
   <div class="row times"><label>From<input id="partFrom" autocomplete="off"></label><label>To<input id="partTo" autocomplete="off"></label><span id="partLong"></span><button type="button" id="partAll">Use all of it</button></div>
   <div class="row end"><button type="button" class="shut">Cancel</button><button class="green"><svg><use href="#i-check"/></svg>Use this part</button></div></form></dialog>
+<dialog id="tuneBox"><form id="tuneForm">
+  <div class="row"><h1 id="tuneName"></h1><span id="tuneSays" class="dim"></span></div>
+  <div id="tuneView"><div id="tuneClips"></div><div id="tuneWave"><div id="tuneSong"></div><i id="tuneOff1"></i><i id="tuneOff2"></i><div id="tuneParts"></div><b id="tuneA" title="Drag: the song begins here"></b><b id="tuneB" title="Drag: the song ends here"></b></div><b id="tuneLine"></b></div>
+  <p class="dim">Drag the green edges to where the song begins and ends. Drag the song itself to choose which part of it you hear.</p>
+  <div class="row"><button type="button" id="tunePlay"></button><button type="button" id="tuneStart"><svg><use href="#i-before"/></svg>Begin at the line</button><button type="button" id="tuneEnd"><svg><use href="#i-after"/></svg>End at the line</button><button type="button" id="tuneFit"><svg><use href="#i-fit"/></svg>Fit to the videos</button><label class="row dim">Part of the song<input id="tuneFrom" autocomplete="off" aria-label="Begins at, in the song"></label><label class="row dim">to<input id="tuneTo" autocomplete="off" aria-label="Ends at, in the song"></label></div>
+  <div class="row"><label class="row" id="tuneLoud"><span id="tuneVolFor"></span><input type="range" id="tuneVol" min="0" max="200" step="5"><output id="tuneVol_"></output></label><button type="button" id="tuneMore"><svg><use href="#i-sound"/></svg>Louder or quieter part</button><button type="button" id="tuneLess"><svg><use href="#i-trash"/></svg>Remove this part</button><span class="push"></span><button type="button" class="shut">Cancel</button><button class="green"><svg><use href="#i-check"/></svg>Use it</button></div></form></dialog>
 <dialog id="historyBox"><h1>Version history</h1><p class="dim">Every change is saved by itself as a .skvid file. Pick a time to bring the movie back to how it was. You can undo it.</p><div id="versions"></div><div class="row end"><button class="shut">Close</button></div></dialog>
 <dialog id="spaceBox"><form id="spaceForm"><h1>Free up space</h1><p id="spaceUsed"></p>
   <p>This deletes the finished parts the program keeps to work faster. The next movie takes the full time again.</p><p><b>Not touched:</b> your videos, songs, finished movies, movie list and version history.</p>
@@ -171,5 +178,5 @@
 <dialog id="msg"><h1></h1><div></div><div class="row end"><button class="no">Cancel</button><button class="yes green">OK</button></div></dialog>
 <div id="menu" role="menu" hidden></div>
 <div id="busy" hidden>Looking at the videos...</div>
-<script src="block.js"></script><script src="blends.js"></script><script src="app.js"></script><script src="songs.js"></script><script src="player.js"></script><script src="detail.js"></script><script src="ai.js"></script><script src="files.js"></script>
+<script src="block.js"></script><script src="blends.js"></script><script src="app.js"></script><script src="songs.js"></script><script src="tune.js"></script><script src="player.js"></script><script src="detail.js"></script><script src="ai.js"></script><script src="files.js"></script>
 </body></html>
